@@ -64,6 +64,7 @@ import com.papertrading.domain.Account
 import com.papertrading.domain.Quote
 import com.papertrading.domain.Sector
 import com.papertrading.ui.components.ChangePill
+import com.papertrading.ui.components.LiveDot
 import com.papertrading.ui.components.ScreenInsets
 import com.papertrading.ui.components.Sparkline
 import com.papertrading.ui.components.TickerBadge
@@ -80,6 +81,9 @@ fun MarketsScreen(
     account: Account,
     selectedSymbol: String?,
     onSelect: (String?) -> Unit,
+    ticketRequest: TicketRequest? = null,
+    onTicketRequestConsumed: () -> Unit = {},
+    onOpenTrader: (String) -> Unit = {},
 ) {
     val quotes by graph.market.quotes.collectAsState()
 
@@ -110,6 +114,9 @@ fun MarketsScreen(
                                 account = account,
                                 onBack = null,
                                 modifier = Modifier.clip(MaterialTheme.shapes.extraLarge),
+                                ticketRequest = ticketRequest.takeIf { symbol == selectedSymbol },
+                                onTicketRequestConsumed = onTicketRequestConsumed,
+                                onOpenTrader = onOpenTrader,
                             )
                         }
                     }
@@ -131,7 +138,15 @@ fun MarketsScreen(
                 if (quote == null) {
                     MarketList(quotes = quotes, selectedSymbol = null, onSelect = onSelect, modifier = Modifier.fillMaxSize())
                 } else {
-                    StockDetail(graph = graph, quote = quote, account = account, onBack = { onSelect(null) })
+                    StockDetail(
+                        graph = graph,
+                        quote = quote,
+                        account = account,
+                        onBack = { onSelect(null) },
+                        ticketRequest = ticketRequest,
+                        onTicketRequestConsumed = onTicketRequestConsumed,
+                        onOpenTrader = onOpenTrader,
+                    )
                 }
             }
         }
@@ -275,22 +290,4 @@ private fun QuoteRow(quote: Quote, selected: Boolean, onClick: () -> Unit, modif
             ChangePill(quote.changePercent)
         }
     }
-}
-
-@Composable
-private fun LiveDot() {
-    val transition = rememberInfiniteTransition(label = "live")
-    val alpha by transition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.25f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-        label = "pulse",
-    )
-    Box(
-        Modifier
-            .size(8.dp)
-            .alpha(alpha)
-            .clip(CircleShape)
-            .background(AppTheme.marketColors.gain),
-    )
 }

@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -45,6 +46,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.papertrading.AppGraph
+import com.papertrading.data.FeedItem
 import com.papertrading.data.LeaderboardEntry
 import com.papertrading.domain.Account
 import com.papertrading.domain.Quote
@@ -53,6 +55,10 @@ import com.papertrading.domain.Trade
 import com.papertrading.domain.TradeSide
 import com.papertrading.ui.components.ChangePill
 import com.papertrading.ui.components.LineChart
+import com.papertrading.ui.components.LiveDot
+import com.papertrading.ui.live.FeedRow
+import com.papertrading.ui.live.canCopy
+import com.papertrading.ui.live.rememberNow
 import com.papertrading.ui.components.MorphingBlob
 import com.papertrading.ui.components.RollingText
 import com.papertrading.ui.components.ScoreMeter
@@ -77,10 +83,15 @@ fun PortfolioScreen(
     onOpenStock: (String) -> Unit,
     onOpenLeaderboard: () -> Unit,
     onExploreMarkets: () -> Unit,
+    onOpenLive: () -> Unit,
+    onOpenTrader: (String) -> Unit,
+    onCopy: (FeedItem) -> Unit,
 ) {
     val quotes by graph.market.quotes.collectAsState()
     val entries by graph.leaderboard.entries.collectAsState()
     val me = entries.firstOrNull { it.isCurrentUser }
+    val feed by graph.leaderboard.feed.collectAsState()
+    val now by rememberNow()
     val prices = quotes.mapValues { it.value.price }
     val equity = account.equity(prices)
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -111,6 +122,16 @@ fun PortfolioScreen(
             }
             item(key = "rank") {
                 RankCard(me, totalTraders = entries.size, onClick = onOpenLeaderboard)
+            }
+            item(key = "live") {
+                LiveFromTopCard(
+                    items = feed.filter { it.rank <= 10 && !it.isCurrentUser }.take(4),
+                    now = now,
+                    account = account,
+                    onOpenLive = onOpenLive,
+                    onOpenTrader = onOpenTrader,
+                    onCopy = onCopy,
+                )
             }
             item(key = "holdings") {
                 HoldingsCard(account, quotes, onOpenStock, onExploreMarkets)
@@ -348,6 +369,41 @@ private fun ActivityCard(trades: List<Trade>) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LiveFromTopCard(
+    items: List<FeedItem>,
+    now: Long,
+    account: Account,
+    onOpenLive: () -> Unit,
+    onOpenTrader: (String) -> Unit,
+    onCopy: (FeedItem) -> Unit,
+) {
+    SectionCard(padding = 12.dp) {
+        Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            LiveDot()
+            Spacer(Modifier.width(8.dp))
+            Text("Live from the top 10", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            TextButton(onClick = onOpenLive) { Text("See all") }
+        }
+        if (items.isEmpty()) {
+            Text(
+                "Waiting for the leaders to trade…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(8.dp),
+            )
+        }
+        items.forEach { item ->
+            FeedRow(
+                item = item,
+                now = now,
+                onClick = { onOpenTrader(item.profile.id) },
+                onCopy = if (canCopy(item, account)) ({ onCopy(item) }) else null,
+            )
         }
     }
 }

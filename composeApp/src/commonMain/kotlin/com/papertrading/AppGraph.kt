@@ -4,6 +4,7 @@ import com.papertrading.data.CompetitorGenerator
 import com.papertrading.data.LeaderboardRepository
 import com.papertrading.data.MarketDataSource
 import com.papertrading.data.MarketSimulator
+import com.papertrading.data.RivalTradingEngine
 import com.papertrading.data.StateStore
 import com.papertrading.data.StockCatalog
 import com.papertrading.data.TradingRepository
@@ -21,11 +22,13 @@ class AppGraph private constructor(storageDirectory: String) {
 
     val market: MarketDataSource = MarketSimulator(StockCatalog.stocks, seed = 2026L)
     val trading = TradingRepository(StateStore(storageDirectory), market, scope)
-    val leaderboard = LeaderboardRepository(CompetitorGenerator.generate(now = nowMillis()), trading, market, scope)
+    private val rivals = RivalTradingEngine(CompetitorGenerator.generate(now = nowMillis()), market, seed = nowMillis())
+    val leaderboard = LeaderboardRepository(rivals, trading, market, scope)
 
     private fun start() {
         market.start(scope)
         trading.start()
+        rivals.start(scope)
     }
 
     companion object {

@@ -19,6 +19,15 @@ import kotlin.random.Random
  *
  * Replace with a remote leaderboard service once a backend exists.
  */
+/** A simulated league member: their account plus the hidden traits that drive their decisions. */
+data class Rival(
+    val account: Account,
+    /** 0 = careful, 1 = reckless. Drives position sizing, stop distance and activity. */
+    val riskiness: Double,
+    /** Roughly -0.8..1.2. Higher means better stock selection and loss discipline. */
+    val skill: Double,
+)
+
 object CompetitorGenerator {
 
     private data class Persona(val name: String, val handle: String, val emoji: String, val bio: String, val risk: Double)
@@ -59,10 +68,10 @@ object CompetitorGenerator {
     private const val STARTING_BALANCE = 100_000.0
     private const val DAY = 86_400_000L
 
-    fun generate(now: Long, seed: Long = 7L): List<Account> =
+    fun generate(now: Long, seed: Long = 7L): List<Rival> =
         personas.mapIndexed { index, persona -> generateTrader(index, persona, now, seed) }
 
-    private fun generateTrader(index: Int, persona: Persona, now: Long, seed: Long): Account {
+    private fun generateTrader(index: Int, persona: Persona, now: Long, seed: Long): Rival {
         val rnd = Random(seed * 7_919 + index * 104_729)
         val riskiness = (persona.risk + (rnd.nextDouble() - 0.5) * 0.2).coerceIn(0.0, 1.0) // 0 = careful, 1 = reckless
         val skill = (rnd.nextGaussian() * 0.45 + 0.15).coerceIn(-0.8, 1.2)
@@ -72,7 +81,7 @@ object CompetitorGenerator {
         val trades = ArrayList<Trade>(tradeCount * 2)
         val curve = ArrayList<EquityPoint>(tradeCount + 1)
         var equity = STARTING_BALANCE
-        var time = now - (tradeCount * 2 + 5) * DAY
+        var time = now - (tradeCount * 4 + 1) * DAY // Max 3.5 days per round trip, so history ends before now.
         curve += EquityPoint(time, equity)
 
         repeat(tradeCount) { n ->
@@ -115,12 +124,13 @@ object CompetitorGenerator {
             riskAppetite = appetite,
             createdAt = curve.first().timestamp - DAY * (1 + rnd.nextInt(60)),
         )
-        return Account(
+        val account = Account(
             profile = profile,
             startingBalance = STARTING_BALANCE,
             cash = equity,
             trades = trades,
             equityHistory = curve,
         )
+        return Rival(account, riskiness, skill)
     }
 }

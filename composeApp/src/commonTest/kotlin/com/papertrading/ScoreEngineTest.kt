@@ -70,7 +70,7 @@ class ScoreEngineTest {
 
     @Test
     fun ratingsStayInRange() {
-        CompetitorGenerator.generate(now = 1_800_000_000_000L).forEach { account ->
+        CompetitorGenerator.generate(now = 1_800_000_000_000L).map { it.account }.forEach { account ->
             val score = ScoreEngine.score(account.trades, account.equityHistory.map { it.equity }, account.startingBalance)
             assertTrue(score.rating in 0..1000)
             assertTrue(score.reward in 0..100 && score.risk in 0..100 && score.consistency in 0..100)
@@ -79,7 +79,7 @@ class ScoreEngineTest {
 
     @Test
     fun competitorLeagueSpansSeveralTiersAndRiskProfiles() {
-        val scores = CompetitorGenerator.generate(now = 1_800_000_000_000L).map { account ->
+        val scores = CompetitorGenerator.generate(now = 1_800_000_000_000L).map { it.account }.map { account ->
             ScoreEngine.score(account.trades, account.equityHistory.map { it.equity }, account.startingBalance)
         }
         assertTrue(scores.map { it.tier }.toSet().size >= 3, "tiers=${scores.map { it.tier }}")

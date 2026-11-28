@@ -16,8 +16,9 @@ windows.
 | --- | --- |
 | **Onboarding** | Pick a display name, handle, emoji avatar, expressive avatar shape, colour, risk appetite and starting balance ($10K – $1M). |
 | **Portfolio** | Live equity with a scrubbable chart, all-time P&L, buying power, holdings with unrealised P&L, recent activity, and your league rank, tier and progress. |
+| **Live** | Every fill in the league as it happens, stamped with the trader's **rank and tier at that moment**. Filter to the top 3, top 10 or everyone. "Hot with the top 10" shows the symbols the leaders are crowding into and their buy/sell split. **Copy** opens the order ticket pre-filled with the same side at the same share of *your* portfolio. Each stock page also shows live league trades in that symbol. |
 | **Markets** | 20 simulated stocks across 6 sectors ticking every second. Search, sector filters, sparklines, a detail view with an interactive chart and range toggles, position and stats cards, and a bottom-sheet trade ticket (quick-size chips, exposure warnings). |
-| **League** | 30 rival traders plus you, ranked live. Podium for the top 3, sorting by score, return or lowest risk, and filters by risk profile. Each trader's page shows a rating dial, the reward/risk/consistency breakdown, a track record, an equity curve and recent trades. |
+| **League** | 30 rival traders plus you, ranked live. Rivals **trade continuously** against the live market in their own style, so ranks move as you watch. Podium for the top 3, sorting by score, return or lowest risk, and filters by risk profile. Each trader's page shows a rating dial, the reward/risk/consistency breakdown, a track record, current holdings, an equity curve and recent trades. |
 | **Profile** | Your score breakdown, a plain-English explainer of the scoring, tier ladder, theme (system/light/dark), Material You dynamic colour on Android 12+, reset portfolio, delete profile. |
 
 All state is persisted on-device as JSON (atomic writes).
@@ -52,32 +53,41 @@ Because reward is discounted by risk, steady and well-sized gains outrank lucky 
 composeApp/src
 ├── commonMain/kotlin/com/papertrading
 │   ├── domain/        Models, TradingEngine (pure order execution), ScoreEngine
-│   ├── data/          MarketSimulator (GBM), StockCatalog, CompetitorGenerator,
-│   │                  StateStore (kotlinx-io + serialization), Trading/Leaderboard repositories
-│   ├── ui/            theme/ components/ onboarding/ portfolio/ markets/ leaderboard/ profile/
+│   ├── data/          MarketSimulator (GBM + momentum), StockCatalog, CompetitorGenerator,
+│   │                  RivalTradingEngine (live rival trading), StateStore,
+│   │                  Trading/Leaderboard repositories (rankings + live ranked feed)
+│   ├── ui/            theme/ components/ onboarding/ portfolio/ markets/ live/ leaderboard/ profile/
 │   ├── App.kt         Session gate + adaptive NavigationSuiteScaffold shell
 │   └── AppGraph.kt    Process-wide DI graph (survives Android config changes)
 ├── commonTest/        Trading, scoring, formatting, simulator and persistence tests
-├── androidMain/       MainActivity, dynamic colour, system back handling
+├── androidMain/       Dynamic colour, system back handling
 ├── iosMain/           MainViewController (embedded from SwiftUI)
 └── desktopMain/       Desktop preview entry point (developer convenience)
+androidApp/            Android application module (MainActivity, manifest, resources)
 iosApp/                Xcode project (SwiftUI host)
 ```
 
+`composeApp` is a KMP library (`com.android.kotlin.multiplatform.library`) and `androidApp` is the
+installable app, which is the module layout AGP 9 requires.
+
 - **Market data** sits behind `MarketDataSource`. Swap `MarketSimulator` for a real provider to
   trade real symbols. The catalogue uses fictional companies because prices are simulated.
-- **League** rivals come from `CompetitorGenerator`: deterministic histories driven by hidden skill
-  and riskiness, scored by the same engine as users. Replace `LeaderboardRepository`'s rival source
+- **League** rivals come from `CompetitorGenerator` (deterministic history) and then trade live via
+  `RivalTradingEngine`. Each rival's hidden *riskiness* drives position size, stop distance and
+  activity. Their *skill* drives momentum-based stock picking and loss discipline. The market has
+  persistent short-term trends, so that skill is a real edge (`LiveLeagueTest` checks that skilled
+  rivals out-earn unskilled ones). Rival orders go through the same `TradingEngine` and are scored
+  by the same `ScoreEngine` as yours. Replace `LeaderboardRepository`'s rival source
   with a backend to make the league global across devices.
 
 ## Running
 
-Requirements: JDK 17+, Android Studio (Narwhal or newer) with the Kotlin Multiplatform plugin,
+Requirements: JDK 17+, a recent Android Studio with AGP 9.4 support with the Kotlin Multiplatform plugin,
 and Xcode 15+ for iOS.
 
 ```bash
 # Android
-./gradlew :composeApp:installDebug
+./gradlew :androidApp:installDebug
 
 # iOS: open in Xcode and run (the build phase compiles the Kotlin framework)
 open iosApp/iosApp.xcodeproj
@@ -93,8 +103,8 @@ For a device build on iOS, set `TEAM_ID` in `iosApp/Configuration/Config.xcconfi
 
 ### Versions
 
-Kotlin 2.4.21 · Compose Multiplatform 1.12.2 · Material 3 (CMP) 1.12.0-alpha03 · AGP 8.13.0 ·
-Gradle 8.14.3 · compile/target SDK 36 · min SDK 26 · iOS 16+.
+Kotlin 2.4.21 · Compose Multiplatform 1.12.2 · Material 3 (CMP) 1.12.0-alpha03 · AGP 9.4.1 ·
+Gradle 9.7.1 · compile SDK 37 · target SDK 36 · min SDK 26 · iOS 16+.
 
 ## Roadmap ideas
 

@@ -64,3 +64,15 @@ fun formatRelativeTime(timestamp: Long, now: Long = nowMillis()): String {
         else -> "${seconds / (86_400 * 365)}y ago"
     }
 }
+
+/** Compact age for live feeds: `now`, `12s`, `3m`, `2h`, `4d`. */
+fun formatAge(timestamp: Long, now: Long = nowMillis()): String {
+    val seconds = (now - timestamp).coerceAtLeast(0) / 1000
+    return when {
+        seconds < 3 -> "now"
+        seconds < 60 -> "${seconds}s"
+        seconds < 3600 -> "${seconds / 60}m"
+        seconds < 86_400 -> "${seconds / 3600}h"
+        else -> "${seconds / 86_400}d"
+    }
+}

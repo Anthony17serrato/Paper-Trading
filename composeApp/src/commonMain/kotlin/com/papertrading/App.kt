@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.PieChart
@@ -27,15 +29,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.papertrading.data.FeedItem
 import com.papertrading.data.SessionState
 import com.papertrading.domain.Account
 import com.papertrading.ui.leaderboard.LeaderboardScreen
+import com.papertrading.ui.live.LiveScreen
 import com.papertrading.ui.markets.MarketsScreen
+import com.papertrading.ui.markets.TicketRequest
+import com.papertrading.ui.markets.toTicketRequest
 import com.papertrading.ui.onboarding.OnboardingScreen
 import com.papertrading.ui.portfolio.PortfolioScreen
 import com.papertrading.ui.profile.ProfileScreen
@@ -71,6 +78,7 @@ fun App(graph: AppGraph) {
 enum class Destination(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
     PORTFOLIO("Portfolio", Icons.Outlined.PieChart, Icons.Rounded.PieChart),
     MARKETS("Markets", Icons.AutoMirrored.Outlined.ShowChart, Icons.AutoMirrored.Rounded.ShowChart),
+    LIVE("Live", Icons.Outlined.Bolt, Icons.Rounded.Bolt),
     LEADERBOARD("League", Icons.Outlined.EmojiEvents, Icons.Rounded.EmojiEvents),
     PROFILE("Profile", Icons.Outlined.AccountCircle, Icons.Rounded.AccountCircle),
 }
@@ -85,6 +93,19 @@ private fun MainScaffold(graph: AppGraph, account: Account) {
     var destination by rememberSaveable { mutableStateOf(Destination.PORTFOLIO) }
     var selectedSymbol by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedTraderId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingTicket by remember { mutableStateOf<TicketRequest?>(null) }
+    val openTrader: (String) -> Unit = { id ->
+        selectedTraderId = id
+        destination = Destination.LEADERBOARD
+    }
+    val openStock: (String) -> Unit = { symbol ->
+        selectedSymbol = symbol
+        destination = Destination.MARKETS
+    }
+    val copyTrade: (FeedItem) -> Unit = { item ->
+        pendingTicket = item.toTicketRequest()
+        openStock(item.trade.symbol)
+    }
 
     val motion = MaterialTheme.motionScheme
     NavigationSuiteScaffold(
@@ -116,15 +137,28 @@ private fun MainScaffold(graph: AppGraph, account: Account) {
                 Destination.PORTFOLIO -> PortfolioScreen(
                     graph = graph,
                     account = account,
-                    onOpenStock = { selectedSymbol = it; destination = Destination.MARKETS },
+                    onOpenStock = openStock,
                     onOpenLeaderboard = { destination = Destination.LEADERBOARD },
                     onExploreMarkets = { selectedSymbol = null; destination = Destination.MARKETS },
+                    onOpenLive = { destination = Destination.LIVE },
+                    onOpenTrader = openTrader,
+                    onCopy = copyTrade,
                 )
                 Destination.MARKETS -> MarketsScreen(
                     graph = graph,
                     account = account,
                     selectedSymbol = selectedSymbol,
                     onSelect = { selectedSymbol = it },
+                    ticketRequest = pendingTicket,
+                    onTicketRequestConsumed = { pendingTicket = null },
+                    onOpenTrader = openTrader,
+                )
+                Destination.LIVE -> LiveScreen(
+                    graph = graph,
+                    account = account,
+                    onOpenTrader = openTrader,
+                    onOpenStock = openStock,
+                    onCopy = copyTrade,
                 )
                 Destination.LEADERBOARD -> LeaderboardScreen(
                     graph = graph,

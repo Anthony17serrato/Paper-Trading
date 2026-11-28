@@ -12,7 +12,10 @@ import com.papertrading.domain.TradingEngine
 import com.papertrading.util.nowMillis
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.debounce
@@ -39,6 +42,11 @@ class TradingRepository(
     private val clock: () -> Long = ::nowMillis,
 ) {
     private val state = MutableStateFlow<PersistedState?>(null)
+
+    private val _tradeEvents = MutableSharedFlow<TradeEvent>(extraBufferCapacity = 16)
+
+    /** The user's own fills, so they appear in the live league feed. */
+    val tradeEvents: SharedFlow<TradeEvent> = _tradeEvents.asSharedFlow()
 
     val session: StateFlow<SessionState> = state
         .map { s ->
@@ -125,6 +133,7 @@ class TradingRepository(
         if (result is TradeResult.Filled) {
             state.update { it?.copy(account = result.account) }
             recordEquity(force = true)
+            _tradeEvents.tryEmit(TradeEvent(account.profile.id, result.trade))
         }
         return result
     }

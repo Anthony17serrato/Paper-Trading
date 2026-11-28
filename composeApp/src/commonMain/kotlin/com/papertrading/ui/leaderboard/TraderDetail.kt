@@ -132,37 +132,63 @@ fun TraderDetail(
                     )
                 }
             }
+            if (entry.positions.isNotEmpty()) {
+                item(key = "holdings") {
+                    SectionCard {
+                        Text("Holding now", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(8.dp))
+                        entry.positions.forEach { p ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(p.symbol, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                Text(
+                                    "${p.quantity} sh · avg ${p.averageCost.formatMoney()}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             item(key = "trades") {
                 SectionCard {
-                    Text("Recent closed trades", style = MaterialTheme.typography.titleMedium)
+                    Text("Recent trades", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(8.dp))
-                    val closed = entry.trades.filter { it.side == TradeSide.SELL }.takeLast(8).asReversed()
-                    if (closed.isEmpty()) {
+                    val recent = entry.trades.takeLast(10).asReversed()
+                    if (recent.isEmpty()) {
                         Text(
-                            "No closed trades yet.",
+                            "No trades yet.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    closed.forEach { trade ->
+                    recent.forEach { trade ->
+                        val buy = trade.side == TradeSide.BUY
                         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("${trade.quantity} ${trade.symbol}", style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    formatRelativeTime(trade.timestamp),
+                                    "${if (buy) "Bought" else "Sold"} ${trade.quantity} ${trade.symbol}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                Text(
+                                    "@ ${trade.price.formatMoney()} · ${formatRelativeTime(trade.timestamp)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    trade.realizedPnl.formatMoney(showSign = true),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = market.forChange(trade.realizedPnl),
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                trade.tradeReturn?.let {
-                                    Text(it.formatPercent(), style = MaterialTheme.typography.labelSmall, color = market.forChange(it))
+                            if (buy) {
+                                Text(trade.notional.formatMoney(), style = MaterialTheme.typography.labelLarge)
+                            } else {
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        trade.realizedPnl.formatMoney(showSign = true),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = market.forChange(trade.realizedPnl),
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    trade.tradeReturn?.let {
+                                        Text(it.formatPercent(), style = MaterialTheme.typography.labelSmall, color = market.forChange(it))
+                                    }
                                 }
                             }
                         }

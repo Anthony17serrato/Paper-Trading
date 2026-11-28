@@ -28,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +44,11 @@ import com.papertrading.AppGraph
 import com.papertrading.domain.Account
 import com.papertrading.domain.Quote
 import com.papertrading.domain.TradeSide
+import com.papertrading.domain.TradingEngine
+import com.papertrading.ui.components.LiveDot
+import com.papertrading.ui.live.FeedRow
+import com.papertrading.ui.live.canCopy
+import com.papertrading.ui.live.rememberNow
 import com.papertrading.ui.components.ChangePill
 import com.papertrading.ui.components.ConnectedToggleGroup
 import com.papertrading.ui.components.LineChart
@@ -70,13 +76,25 @@ fun StockDetail(
     account: Account,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    ticketRequest: TicketRequest? = null,
+    onTicketRequestConsumed: () -> Unit = {},
+    onOpenTrader: (String) -> Unit = {},
 ) {
     val market = AppTheme.marketColors
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var range by rememberSaveable { mutableStateOf(ChartRange.FIVE_MINUTES) }
     var scrubIndex by remember { mutableStateOf<Int?>(null) }
-    var ticketSide by remember { mutableStateOf<TradeSide?>(null) }
+    var ticket by remember { mutableStateOf<TicketRequest?>(null) }
+    LaunchedEffect(ticketRequest) {
+        if (ticketRequest != null) {
+            ticket = ticketRequest
+            onTicketRequestConsumed()
+        }
+    }
+    val feed by graph.leaderboard.feed.collectAsState()
+    val now by rememberNow()
+    val symbolFeed = feed.filter { it.trade.symbol == quote.symbol }.take(5)
     var lastPrice by remember { mutableStateOf(quote.price) }
     var rising by remember { mutableStateOf(true) }
     LaunchedEffect(quote.price) {
@@ -129,13 +147,13 @@ fun StockDetail(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     FilledTonalButton(
-                        onClick = { ticketSide = TradeSide.SELL },
+                        onClick = { ticket = TicketRequest(TradeSide.SELL) },
                         enabled = position != null,
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f).height(56.dp),
                     ) { Text("Sell", style = MaterialTheme.typography.titleMedium) }
                     Button(
-                        onClick = { ticketSide = TradeSide.BUY },
+                        onClick = { ticket = TicketRequest(TradeSide.BUY) },
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f).height(56.dp),
                     ) { Text("Buy", style = MaterialTheme.typography.titleMedium) }
@@ -209,6 +227,32 @@ fun StockDetail(
                     }
                 }
             }
+            item(key = "live") {
+                SectionCard(padding = 12.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, top = 4.dp)) {
+                        LiveDot()
+                        Spacer(Modifier.width(8.dp))
+                        Text("League trades in ${quote.symbol}", style = MaterialTheme.typography.titleMedium)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    if (symbolFeed.isEmpty()) {
+                        Text(
+                            "No one has traded ${quote.symbol} this session yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(8.dp),
+                        )
+                    }
+                    symbolFeed.forEach { item ->
+                        FeedRow(
+                            item = item,
+                            now = now,
+                            onClick = { onOpenTrader(item.profile.id) },
+                            onCopy = if (canCopy(item, account)) ({ ticket = item.toTicketRequest() }) else null,
+                        )
+                    }
+                }
+            }
             item(key = "stats") {
                 SectionCard {
                     Text("Stats", style = MaterialTheme.typography.titleMedium)
@@ -241,16 +285,27 @@ fun StockDetail(
         }
     }
 
-    ticketSide?.let { side ->
+    ticket?.let { request ->
+        val prices = graph.market.quotes.value.mapValues { it.value.price }
+        val portfolioValue = account.equity(prices)
+        val owned = position?.quantity ?: 0
+        val initialQuantity = when {
+            request.side == TradeSide.SELL && request.portfolioFraction != null -> owned
+            request.portfolioFraction != null -> (request.portfolioFraction * portfolioValue / quote.price).toInt()
+                .coerceIn(1, maxOf(1, TradingEngine.maxAffordable(account.cash, quote.price)))
+            else -> 1
+        }
         TradeSheet(
             quote = quote,
             account = account,
-            portfolioValue = account.equity(graph.market.quotes.value.mapValues { it.value.price }),
-            initialSide = side,
-            onDismiss = { ticketSide = null },
+            portfolioValue = portfolioValue,
+            initialSide = request.side,
+            initialQuantity = initialQuantity,
+            source = request.source,
+            onDismiss = { ticket = null },
             onSubmit = { s, qty -> graph.trading.placeOrder(quote.symbol, s, qty) },
             onFilled = { message ->
-                ticketSide = null
+                ticket = null
                 scope.launch { snackbar.showSnackbar(message) }
             },
         )

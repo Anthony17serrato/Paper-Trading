@@ -24,7 +24,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.papertrading.data.FeedItem
 import com.papertrading.domain.Account
 import com.papertrading.domain.Quote
 import com.papertrading.domain.TradeResult
@@ -48,6 +50,25 @@ import com.papertrading.ui.theme.AppTheme
 import com.papertrading.util.formatMoney
 import com.papertrading.util.formatPercent
 
+/**
+ * A request to open the order ticket, optionally mirroring another trader's fill.
+ *
+ * @param portfolioFraction size the order at this share of the user's portfolio (copy trading).
+ * @param source who is being copied, shown on the ticket.
+ */
+data class TicketRequest(
+    val side: TradeSide,
+    val portfolioFraction: Double? = null,
+    val source: String? = null,
+)
+
+/** Mirror a league trade: same side, same share of portfolio. */
+fun FeedItem.toTicketRequest(): TicketRequest = TicketRequest(
+    side = trade.side,
+    portfolioFraction = if (trade.portfolioValue > 0) trade.notional / trade.portfolioValue else null,
+    source = "${profile.displayName} (#$rank)",
+)
+
 /** Market-order ticket presented as a modal bottom sheet. */
 @Composable
 fun TradeSheet(
@@ -55,13 +76,19 @@ fun TradeSheet(
     account: Account,
     portfolioValue: Double,
     initialSide: TradeSide,
+    initialQuantity: Int = 1,
+    source: String? = null,
     onDismiss: () -> Unit,
     onSubmit: (TradeSide, Int) -> TradeResult,
     onFilled: (String) -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Skip the partially expanded state so the whole ticket is always visible.
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
     var side by remember { mutableStateOf(initialSide) }
-    var quantity by remember { mutableIntStateOf(1) }
+    var quantity by remember { mutableIntStateOf(initialQuantity.coerceAtLeast(1)) }
     var error by remember { mutableStateOf<String?>(null) }
 
     val owned = account.position(quote.symbol)?.quantity ?: 0
@@ -87,7 +114,11 @@ fun TradeSheet(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("${if (side == TradeSide.BUY) "Buy" else "Sell"} ${quote.symbol}", style = MaterialTheme.typography.headlineSmall)
-                    Text("Market order · fills instantly", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        source?.let { "Copying $it" } ?: "Market order · fills instantly",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (source != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     RollingText(quote.price.formatMoney(), style = MaterialTheme.typography.titleLarge)
