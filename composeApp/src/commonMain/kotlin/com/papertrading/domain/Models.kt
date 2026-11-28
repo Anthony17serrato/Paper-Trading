@@ -64,6 +64,8 @@ data class TraderProfile(
     val bio: String = "",
     val riskAppetite: RiskAppetite = RiskAppetite.BALANCED,
     val createdAt: Long,
+    /** AI-controlled league filler. Always labelled in the UI and retired as real users arrive. */
+    val isAi: Boolean = false,
 )
 
 @Serializable

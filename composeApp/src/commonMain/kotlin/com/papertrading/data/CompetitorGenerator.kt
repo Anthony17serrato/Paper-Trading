@@ -124,6 +124,7 @@ object CompetitorGenerator {
             bio = persona.bio,
             riskAppetite = appetite,
             createdAt = curve.first().timestamp - DAY * (1 + rnd.nextInt(60)),
+            isAi = true,
         )
         val account = Account(
             profile = profile,

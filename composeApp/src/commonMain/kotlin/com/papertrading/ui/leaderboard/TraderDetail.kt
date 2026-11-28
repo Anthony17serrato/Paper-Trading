@@ -1,5 +1,6 @@
 package com.papertrading.ui.leaderboard
 
+import com.papertrading.ui.components.AiBadge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -100,8 +101,18 @@ fun TraderDetail(
                         Spacer(Modifier.height(6.dp))
                         Text(profile.bio, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
                     }
+                    if (profile.isAi) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "AI trader. Fills the league until real users arrive; retired if it outranks real users.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (profile.isAi) AiBadge()
                         TierChip(entry.score.tier, provisional = entry.score.isProvisional)
                         RiskChip(entry.score)
                         Text(

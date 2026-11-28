@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.papertrading.AppGraph
+import com.papertrading.data.LeaguePolicy
 import com.papertrading.data.ThemeMode
 import com.papertrading.domain.Account
 import com.papertrading.domain.ScoreEngine
@@ -224,6 +225,7 @@ private fun HowScoringWorksCard() {
             "Consistency (0–100)" to "System Quality Number – how reliable your edge is across trades.",
             "Rating (0–1000)" to "45% risk-discounted reward + 35% consistency + 20% low risk. Big wins earned with oversized bets score lower than steady, well-sized gains.",
             "Placement" to "Everyone starts at ${ScoreEngine.BASELINE_RATING}. Your history phases in over your first ${ScoreEngine.PLACEMENT_TRADES} closed trades.",
+            "AI traders" to "Profiles marked AI pre-seed the league so it's alive from day one. Once ${LeaguePolicy.MIN_PLACED_HUMANS} real users finish placement, any AI ranked above a real user is retired for good.",
         )
         points.forEach { (title, body) ->
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))

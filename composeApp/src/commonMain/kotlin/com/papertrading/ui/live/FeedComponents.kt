@@ -1,5 +1,6 @@
 package com.papertrading.ui.live
 
+import com.papertrading.ui.components.AiBadge
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -128,6 +129,10 @@ fun FeedRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
+                if (item.profile.isAi) {
+                    Spacer(Modifier.width(4.dp))
+                    AiBadge()
+                }
                 Text(
                     " · ${item.tier.label} ${item.rating}",
                     style = MaterialTheme.typography.labelSmall,

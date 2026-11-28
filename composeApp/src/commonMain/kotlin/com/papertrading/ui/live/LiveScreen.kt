@@ -1,5 +1,6 @@
 package com.papertrading.ui.live
 
+import com.papertrading.ui.components.AiBadge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -238,7 +239,13 @@ private fun TopOfTableCard(top: List<LeaderboardEntry>, onOpenTrader: (String) -
                     TraderAvatar(entry.profile.avatar, size = 36.dp)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(entry.profile.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(entry.profile.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                        if (entry.profile.isAi) {
+                            Spacer(Modifier.width(4.dp))
+                            AiBadge()
+                        }
+                    }
                     Text(
                         entry.totalReturn.formatPercent(1),
                         style = MaterialTheme.typography.labelSmall,

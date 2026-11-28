@@ -1,5 +1,6 @@
 package com.papertrading.ui.components
 
+import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.ui.draw.alpha
 import androidx.compose.animation.core.tween
@@ -306,4 +307,21 @@ fun LiveDot() {
             .clip(CircleShape)
             .background(AppTheme.marketColors.gain),
     )
+}
+
+/** Clear marker for AI-controlled league traders. */
+@Composable
+fun AiBadge(modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.SmartToy, contentDescription = null, modifier = Modifier.size(12.dp))
+            Spacer(Modifier.width(3.dp))
+            Text("AI", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        }
+    }
 }

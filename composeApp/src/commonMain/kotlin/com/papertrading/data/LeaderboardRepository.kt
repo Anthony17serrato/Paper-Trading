@@ -87,6 +87,16 @@ class LeaderboardRepository(
     val feed: StateFlow<List<FeedItem>> = _feed.asStateFlow()
 
     init {
+        // Enforce the AI retirement policy and keep retired AI out of the engine, feed and table.
+        scope.launch {
+            trading.retiredAiIds.collect { retired ->
+                rivalEngine.retire(retired)
+                _feed.update { feed -> feed.filterNot { it.profile.id in retired } }
+            }
+        }
+        scope.launch {
+            entries.collect { ranked -> trading.retireAi(LeaguePolicy.aiToRetire(ranked) - trading.retiredAiIds.value) }
+        }
         scope.launch {
             merge(rivalEngine.events, trading.tradeEvents).collect { event ->
                 val entry = entries.value.firstOrNull { it.profile.id == event.traderId } ?: return@collect

@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.min
@@ -49,6 +50,12 @@ class RivalTradingEngine(
 
     private var job: Job? = null
     private var counter = 0L
+
+    /** Permanently removes these AI traders from the league (see [LeaguePolicy]). */
+    fun retire(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        _rivals.update { list -> list.filterNot { it.account.profile.id in ids } }
+    }
 
     fun start(scope: CoroutineScope) {
         if (job?.isActive == true) return
@@ -88,7 +95,8 @@ class RivalTradingEngine(
         val account = result.account
         val point = EquityPoint(now, account.equity(prices))
         val updated = rival.copy(account = account.copy(equityHistory = (account.equityHistory + point).takeLast(MAX_EQUITY_POINTS)))
-        _rivals.value = list.toMutableList().also { it[index] = updated }
+        // Update by id: the list may have shrunk if a retirement happened meanwhile.
+        _rivals.update { current -> current.map { if (it.account.profile.id == updated.account.profile.id) updated else it } }
 
         return TradeEvent(rival.account.profile.id, result.trade).also { _events.tryEmit(it) }
     }

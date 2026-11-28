@@ -24,6 +24,8 @@ data class PersistedState(
     val version: Int = 1,
     val account: Account? = null,
     val settings: AppSettings = AppSettings(),
+    /** AI profiles permanently removed from the league by [LeaguePolicy]. */
+    val retiredAiIds: Set<String> = emptySet(),
 )
 
 /** Persists the whole app state as a single JSON document in the app's private storage directory. */

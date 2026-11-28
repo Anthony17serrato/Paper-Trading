@@ -1,5 +1,9 @@
 package com.papertrading.ui.leaderboard
 
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.Icons
+import com.papertrading.ui.components.AiBadge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -131,10 +135,12 @@ private fun LeaderboardList(
 ) {
     var filter by rememberSaveable { mutableStateOf<RiskProfile?>(null) }
     var sort by rememberSaveable { mutableStateOf(LeaderboardSort.SCORE) }
+    var humansOnly by rememberSaveable { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     val visible = entries
         .filter { filter == null || it.score.riskProfile == filter }
+        .filter { !humansOnly || !it.profile.isAi }
         .let { list ->
             when (sort) {
                 LeaderboardSort.SCORE -> list.sortedBy { it.rank }
@@ -142,7 +148,7 @@ private fun LeaderboardList(
                 LeaderboardSort.LOW_RISK -> list.sortedWith(compareBy<LeaderboardEntry> { it.score.risk }.thenBy { it.rank })
             }
         }
-    val showPodium = filter == null && sort == LeaderboardSort.SCORE && visible.size >= 3
+    val showPodium = filter == null && !humansOnly && sort == LeaderboardSort.SCORE && visible.size >= 3
     val me = entries.firstOrNull { it.isCurrentUser }
 
     Scaffold(
@@ -182,7 +188,15 @@ private fun LeaderboardList(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    item { FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("All traders") }) }
+                    item {
+                        FilterChip(
+                            selected = humansOnly,
+                            onClick = { humansOnly = !humansOnly },
+                            label = { Text("Humans only") },
+                            leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        )
+                    }
+                    item { FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("All profiles") }) }
                     items(RiskProfile.entries) { profile ->
                         FilterChip(
                             selected = filter == profile,
@@ -201,7 +215,7 @@ private fun LeaderboardList(
             if (rows.isEmpty() && !showPodium) {
                 item(key = "empty") {
                     Text(
-                        "No traders in this risk profile yet.",
+                        if (humansOnly) "No human traders here yet. AI profiles fill the league until real users arrive." else "No traders in this risk profile yet.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(24.dp),
@@ -254,6 +268,7 @@ private fun Podium(top: List<LeaderboardEntry>, onSelect: (String) -> Unit, modi
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (entry.profile.isAi) AiBadge()
                 Text(
                     entry.score.rating.toString(),
                     style = MaterialTheme.typography.titleLarge,
@@ -334,6 +349,10 @@ private fun LeaderRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
+                if (entry.profile.isAi) {
+                    Spacer(Modifier.width(6.dp))
+                    AiBadge()
+                }
             }
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {

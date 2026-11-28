@@ -82,6 +82,16 @@ class TradingRepository(
         .map { it?.account }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
+    /** AI profiles retired from the league, persisted so they stay deleted. */
+    val retiredAiIds: StateFlow<Set<String>> = state
+        .map { it?.retiredAiIds ?: emptySet() }
+        .stateIn(scope, SharingStarted.Eagerly, emptySet())
+
+    fun retireAi(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        state.update { it?.copy(retiredAiIds = it.retiredAiIds + ids) }
+    }
+
     val settings: StateFlow<AppSettings> = state
         .map { it?.settings ?: AppSettings() }
         .stateIn(scope, SharingStarted.Eagerly, AppSettings())
