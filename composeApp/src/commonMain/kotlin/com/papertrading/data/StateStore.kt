@@ -1,0 +1,59 @@
+package com.papertrading.data
+
+import com.papertrading.domain.Account
+import kotlinx.io.buffered
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
+import kotlinx.io.readString
+import kotlinx.io.writeString
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+@Serializable
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+@Serializable
+data class AppSettings(
+    /** Use wallpaper-based colours where the platform supports it (Android 12+). */
+    val dynamicColor: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+)
+
+@Serializable
+data class PersistedState(
+    val version: Int = 1,
+    val account: Account? = null,
+    val settings: AppSettings = AppSettings(),
+)
+
+/** Persists the whole app state as a single JSON document in the app's private storage directory. */
+class StateStore(private val directory: String) {
+
+    private val file = Path(directory, FILE_NAME)
+    private val tempFile = Path(directory, "$FILE_NAME.tmp")
+
+    fun load(): PersistedState? = runCatching {
+        if (!SystemFileSystem.exists(file)) return null
+        SystemFileSystem.source(file).buffered().use { source ->
+            json.decodeFromString(PersistedState.serializer(), source.readString())
+        }
+    }.getOrNull()
+
+    fun save(state: PersistedState) {
+        runCatching {
+            SystemFileSystem.createDirectories(Path(directory))
+            SystemFileSystem.sink(tempFile).buffered().use { sink ->
+                sink.writeString(json.encodeToString(PersistedState.serializer(), state))
+            }
+            SystemFileSystem.atomicMove(tempFile, file)
+        }
+    }
+
+    private companion object {
+        const val FILE_NAME = "paper_trading_state.json"
+        val json = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
+    }
+}

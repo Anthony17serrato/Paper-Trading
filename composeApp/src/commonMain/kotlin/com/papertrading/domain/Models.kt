@@ -1,0 +1,116 @@
+package com.papertrading.domain
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class TradeSide { BUY, SELL }
+
+@Serializable
+enum class RiskAppetite(val label: String) {
+    CONSERVATIVE("Conservative"),
+    BALANCED("Balanced"),
+    AGGRESSIVE("Aggressive"),
+}
+
+/** A tradable instrument in the (simulated) market. */
+data class Stock(
+    val symbol: String,
+    val name: String,
+    val sector: Sector,
+    val basePrice: Double,
+    /** Annualised volatility (sigma) used by the price simulator. */
+    val volatility: Double,
+    /** Annualised drift (mu) used by the price simulator. */
+    val drift: Double,
+)
+
+enum class Sector(val label: String) {
+    TECH("Tech"),
+    HEALTH("Health"),
+    ENERGY("Energy"),
+    FINANCE("Finance"),
+    CONSUMER("Consumer"),
+    INDUSTRIAL("Industrial"),
+}
+
+/** Live price for a [Stock] plus a rolling window of recent prices (oldest first). */
+data class Quote(
+    val stock: Stock,
+    val price: Double,
+    /** Reference price the session change is measured against. */
+    val open: Double,
+    val history: List<Double>,
+) {
+    val symbol: String get() = stock.symbol
+    val change: Double get() = price - open
+    val changePercent: Double get() = if (open == 0.0) 0.0 else change / open
+}
+
+@Serializable
+data class Avatar(
+    val emoji: String,
+    /** Index into the avatar shape palette (Material expressive shapes). */
+    val shape: Int,
+    /** Hue in degrees, 0..360. */
+    val hue: Float,
+)
+
+@Serializable
+data class TraderProfile(
+    val id: String,
+    val displayName: String,
+    val handle: String,
+    val avatar: Avatar,
+    val bio: String = "",
+    val riskAppetite: RiskAppetite = RiskAppetite.BALANCED,
+    val createdAt: Long,
+)
+
+@Serializable
+data class Trade(
+    val id: String,
+    val symbol: String,
+    val side: TradeSide,
+    val quantity: Int,
+    val price: Double,
+    val timestamp: Long,
+    /** Realised profit/loss. Only non-zero for sells. */
+    val realizedPnl: Double = 0.0,
+    /** Cost basis of the shares closed by a sell (avg cost * qty). */
+    val costBasis: Double = 0.0,
+    /** Total portfolio value immediately before the trade (used for exposure / risk). */
+    val portfolioValue: Double = 0.0,
+) {
+    val notional: Double get() = price * quantity
+    /** Return on the closed lot for sells, `null` for buys. */
+    val tradeReturn: Double? get() = if (side == TradeSide.SELL && costBasis > 0) realizedPnl / costBasis else null
+}
+
+@Serializable
+data class Position(
+    val symbol: String,
+    val quantity: Int,
+    val averageCost: Double,
+) {
+    val costBasis: Double get() = averageCost * quantity
+}
+
+@Serializable
+data class EquityPoint(val timestamp: Long, val equity: Double)
+
+@Serializable
+data class Account(
+    val profile: TraderProfile,
+    val startingBalance: Double,
+    val cash: Double,
+    val positions: List<Position> = emptyList(),
+    val trades: List<Trade> = emptyList(),
+    val equityHistory: List<EquityPoint> = emptyList(),
+) {
+    fun position(symbol: String): Position? = positions.firstOrNull { it.symbol == symbol }
+
+    fun marketValue(prices: Map<String, Double>): Double =
+        positions.sumOf { it.quantity * (prices[it.symbol] ?: it.averageCost) }
+
+    fun equity(prices: Map<String, Double>): Double = cash + marketValue(prices)
+}

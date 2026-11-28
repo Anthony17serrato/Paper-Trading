@@ -1,0 +1,278 @@
+package com.papertrading.ui.onboarding
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.papertrading.domain.Avatar
+import com.papertrading.domain.RiskAppetite
+import com.papertrading.ui.components.AppShapes
+import com.papertrading.ui.components.ConnectedToggleGroup
+import com.papertrading.ui.components.MorphingBlob
+import com.papertrading.ui.components.avatarColor
+import com.papertrading.ui.components.rememberPolygonShape
+import com.papertrading.util.formatCompactMoney
+
+private val Emojis = listOf("🦊", "🐺", "🦁", "🐯", "🦉", "🐬", "🐙", "🦄", "🐉", "🦅", "🐼", "🐢", "🚀", "⚡", "🎯", "🌵", "🍀", "💎")
+private val Hues = listOf(150f, 200f, 260f, 300f, 340f, 20f, 45f, 90f)
+private val StartingBalances = listOf(10_000.0, 50_000.0, 100_000.0, 1_000_000.0)
+private val HandleRegex = Regex("^[a-z0-9_]{3,20}$")
+
+fun interface CreateProfile {
+    fun create(displayName: String, handle: String, avatar: Avatar, bio: String, riskAppetite: RiskAppetite, startingBalance: Double)
+}
+
+@Composable
+fun OnboardingScreen(takenHandles: Set<String>, onCreate: CreateProfile) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var handle by rememberSaveable { mutableStateOf("") }
+    var handleEdited by rememberSaveable { mutableStateOf(false) }
+    var bio by rememberSaveable { mutableStateOf("") }
+    var emojiIndex by rememberSaveable { mutableIntStateOf(0) }
+    var shapeIndex by rememberSaveable { mutableIntStateOf(0) }
+    var hue by rememberSaveable { mutableFloatStateOf(Hues.first()) }
+    var appetite by rememberSaveable { mutableStateOf(RiskAppetite.BALANCED) }
+    var balance by rememberSaveable { mutableStateOf(100_000.0) }
+
+    val avatar = Avatar(Emojis[emojiIndex], shapeIndex, hue)
+    val effectiveHandle = if (handleEdited) handle else suggestHandle(name)
+    val nameError = name.isNotBlank() && name.trim().length !in 2..24
+    val handleError = when {
+        effectiveHandle.isEmpty() -> null
+        !HandleRegex.matches(effectiveHandle) -> "3–20 lowercase letters, numbers or _"
+        effectiveHandle in takenHandles -> "That handle is taken"
+        else -> null
+    }
+    val canSubmit = name.trim().length in 2..24 && effectiveHandle.isNotEmpty() && handleError == null
+
+    val submit = {
+        if (canSubmit) onCreate.create(name, effectiveHandle, avatar, bio, appetite, balance)
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        val wide = maxWidth >= 840.dp
+        val form: @Composable (Modifier) -> Unit = { modifier ->
+            Column(
+                modifier.verticalScroll(rememberScrollState()).imePadding().padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                if (!wide) Hero(avatar, Modifier.fillMaxWidth().height(300.dp))
+
+                Text("Create your trader profile", style = MaterialTheme.typography.headlineMedium)
+
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(24) },
+                    label = { Text("Display name") },
+                    singleLine = true,
+                    isError = nameError,
+                    supportingText = if (nameError) ({ Text("2–24 characters") }) else null,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = effectiveHandle,
+                    onValueChange = {
+                        handleEdited = true
+                        handle = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' }.take(20)
+                    },
+                    label = { Text("Handle") },
+                    prefix = { Text("@") },
+                    singleLine = true,
+                    isError = handleError != null,
+                    supportingText = if (handleError != null) ({ Text(handleError) }) else null,
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = bio,
+                    onValueChange = { bio = it.take(80) },
+                    label = { Text("Trading motto (optional)") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Label("Avatar")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                    itemsIndexed(Emojis) { index, emoji ->
+                        val selected = index == emojiIndex
+                        Box(
+                            Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable { emojiIndex = index },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(emoji, fontSize = 24.sp) }
+                    }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                    itemsIndexed(AppShapes.avatarShapes) { index, polygon ->
+                        val selected = index == shapeIndex
+                        val shape = rememberPolygonShape(polygon)
+                        Box(
+                            Modifier
+                                .size(48.dp)
+                                .clip(shape)
+                                .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .clickable { shapeIndex = index },
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Hues.forEach { h ->
+                        val selected = h == hue
+                        Box(
+                            Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(avatarColor(h))
+                                .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
+                                .clickable { hue = h },
+                        )
+                    }
+                }
+
+                Label("Risk appetite")
+                ConnectedToggleGroup(
+                    options = RiskAppetite.entries,
+                    selected = appetite,
+                    onSelect = { appetite = it },
+                    label = { it.label },
+                    modifier = Modifier.fillMaxWidth(),
+                    showCheck = false,
+                )
+
+                Label("Starting balance")
+                ConnectedToggleGroup(
+                    options = StartingBalances,
+                    selected = balance,
+                    onSelect = { balance = it },
+                    label = { it.formatCompactMoney().removeSuffix(".00") },
+                    modifier = Modifier.fillMaxWidth(),
+                    showCheck = false,
+                )
+                Text(
+                    "Returns are measured in percent, so every balance competes fairly on the leaderboard.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                Button(
+                    onClick = submit,
+                    enabled = canSubmit,
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                ) {
+                    Text("Join the league", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.size(8.dp))
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+
+        if (wide) {
+            Row(Modifier.fillMaxSize()) {
+                Hero(avatar, Modifier.weight(1f).fillMaxHeight().padding(24.dp))
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                    form(Modifier.widthIn(max = 560.dp))
+                }
+            }
+        } else {
+            form(Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun Hero(avatar: Avatar, modifier: Modifier) {
+    Surface(modifier, shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer) {
+        Column(
+            Modifier.fillMaxSize().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            MorphingBlob(
+                start = AppShapes.avatar(avatar.shape),
+                end = MaterialShapes.SoftBurst,
+                color = avatarColor(avatar.hue),
+                modifier = Modifier.size(150.dp),
+            ) {
+                Text(avatar.emoji, fontSize = 64.sp)
+            }
+            Spacer(Modifier.height(20.dp))
+            Text(
+                "Paper Trading League",
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Trade a simulated market risk-free. Climb the ranks with a risk-adjusted score.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Label(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+}
+
+private fun suggestHandle(name: String): String =
+    name.lowercase().filter { it in 'a'..'z' || it in '0'..'9' }.take(20)

@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.PaperTrading" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+    <color name="window_background">#F5FBF5</color>
+    <color name="launcher_background">#006C4C</color>
+</resources>

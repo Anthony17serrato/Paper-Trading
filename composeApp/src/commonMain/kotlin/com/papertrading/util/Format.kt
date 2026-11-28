@@ -1,0 +1,66 @@
+package com.papertrading.util
+
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.roundToLong
+import kotlin.time.Clock
+
+fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
+
+/** Formats a number with thousands separators and a fixed number of decimals. Locale-independent. */
+fun Double.formatDecimal(decimals: Int = 2, grouping: Boolean = true): String {
+    if (isNaN()) return "—"
+    val factorLong = 10.0.pow(decimals).roundToLong()
+    val scaled = (abs(this) * factorLong).roundToLong()
+    val whole = scaled / factorLong
+    val fraction = scaled % factorLong
+    val wholeText = if (grouping) whole.toString().reversed().chunked(3).joinToString(",").reversed() else whole.toString()
+    val sign = if (this < 0 && scaled != 0L) "-" else ""
+    return if (decimals == 0) sign + wholeText else sign + wholeText + "." + fraction.toString().padStart(decimals, '0')
+}
+
+private fun signFor(value: Double, body: String, showSign: Boolean): String {
+    val isZero = body.all { it == '0' || it == '.' || it == ',' }
+    return when {
+        value < 0 && !isZero -> "-"
+        showSign && !isZero -> "+"
+        else -> ""
+    }
+}
+
+/** `$12,345.67`, or `+$12.00` / `-$3.50` when [showSign] is set. */
+fun Double.formatMoney(decimals: Int = 2, showSign: Boolean = false): String {
+    val body = abs(this).formatDecimal(decimals)
+    return signFor(this, body, showSign) + "$" + body
+}
+
+/** `$1.2K`, `$3.45M` for compact displays. */
+fun Double.formatCompactMoney(): String {
+    val a = abs(this)
+    val sign = if (this < 0) "-" else ""
+    val body = when {
+        a >= 1_000_000_000 -> (a / 1_000_000_000).formatDecimal(2) + "B"
+        a >= 1_000_000 -> (a / 1_000_000).formatDecimal(2) + "M"
+        a >= 10_000 -> (a / 1_000).formatDecimal(1) + "K"
+        else -> a.formatDecimal(2)
+    }
+    return sign + "$" + body
+}
+
+/** Formats a fraction as a percentage: `0.0123` -> `+1.23%`. */
+fun Double.formatPercent(decimals: Int = 2, showSign: Boolean = true): String {
+    val body = (abs(this) * 100).formatDecimal(decimals)
+    return signFor(this, body, showSign) + body + "%"
+}
+
+fun formatRelativeTime(timestamp: Long, now: Long = nowMillis()): String {
+    val seconds = (now - timestamp).coerceAtLeast(0) / 1000
+    return when {
+        seconds < 45 -> "just now"
+        seconds < 3600 -> "${(seconds / 60).coerceAtLeast(1)}m ago"
+        seconds < 86_400 -> "${seconds / 3600}h ago"
+        seconds < 86_400 * 30 -> "${seconds / 86_400}d ago"
+        seconds < 86_400 * 365 -> "${seconds / (86_400 * 30)}mo ago"
+        else -> "${seconds / (86_400 * 365)}y ago"
+    }
+}
