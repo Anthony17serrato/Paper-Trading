@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,9 +37,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.papertrading.data.FeedItem
+import com.papertrading.data.GameEvent
 import com.papertrading.data.SessionState
 import com.papertrading.domain.Account
 import com.papertrading.ui.leaderboard.LeaderboardScreen
+import com.papertrading.ui.game.GameEventDialog
 import com.papertrading.ui.live.LiveScreen
 import com.papertrading.ui.markets.MarketsScreen
 import com.papertrading.ui.markets.TicketRequest
@@ -94,6 +97,21 @@ private fun MainScaffold(graph: AppGraph, account: Account) {
     var selectedSymbol by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedTraderId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingTicket by remember { mutableStateOf<TicketRequest?>(null) }
+    var gameEvent by remember { mutableStateOf<GameEvent?>(null) }
+    LaunchedEffect(graph) { graph.trading.gameEvents.collect { gameEvent = it } }
+    gameEvent?.let { event ->
+        GameEventDialog(
+            event = event,
+            onDismiss = {
+                gameEvent = null
+                graph.trading.acknowledgeGameEvent()
+            },
+            onStartNewRun = {
+                graph.trading.startNewRun()
+                destination = Destination.PORTFOLIO
+            },
+        )
+    }
     val openTrader: (String) -> Unit = { id ->
         selectedTraderId = id
         destination = Destination.LEADERBOARD

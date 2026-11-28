@@ -3,6 +3,7 @@ package com.papertrading.data
 import com.papertrading.domain.Account
 import com.papertrading.domain.Avatar
 import com.papertrading.domain.EquityPoint
+import com.papertrading.domain.Progression
 import com.papertrading.domain.RiskAppetite
 import com.papertrading.domain.Trade
 import com.papertrading.domain.TradeSide
@@ -65,7 +66,7 @@ object CompetitorGenerator {
         Persona("Jonah Price", "jonahgamma", "🎯", "Precision entries.", 0.4),
     )
 
-    private const val STARTING_BALANCE = 100_000.0
+    private const val STARTING_BALANCE = Progression.STARTING_BALANCE
     private const val DAY = 86_400_000L
 
     fun generate(now: Long, seed: Long = 7L): List<Rival> =

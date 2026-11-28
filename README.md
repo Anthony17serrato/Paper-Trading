@@ -1,8 +1,9 @@
 # Paper League — ranked paper trading
 
-A Kotlin Multiplatform + Compose Multiplatform app for **Android and iOS**. Create a trader
-profile, trade a live simulated market with virtual cash, and climb a league table ranked by a
-**risk/reward score** computed from your trade history.
+A Kotlin Multiplatform + Compose Multiplatform app for **Android and iOS** that turns paper trading
+into a game. Everyone starts each run with the same $10,000, trades a live simulated market, and
+climbs a league ranked by a **risk/reward score** computed from their trade history. Ranking up
+**unlocks more trading power**. If a run goes badly, start a new one; your career keeps the history.
 
 The UI is built on **Material 3 Expressive**: `MaterialExpressiveTheme`, the expressive motion
 scheme, shape-morphing `MaterialShapes`, connected button groups, wavy progress indicators,
@@ -14,14 +15,40 @@ windows.
 
 | Area | What you get |
 | --- | --- |
-| **Onboarding** | Pick a display name, handle, emoji avatar, expressive avatar shape, colour, risk appetite and starting balance ($10K – $1M). |
+| **Onboarding** | Pick a display name, handle, emoji avatar, expressive avatar shape, colour and risk appetite. Everyone starts with $10,000. |
 | **Portfolio** | Live equity with a scrubbable chart, all-time P&L, buying power, holdings with unrealised P&L, recent activity, and your league rank, tier and progress. |
 | **Live** | Every fill in the league as it happens, stamped with the trader's **rank and tier at that moment**. Filter to the top 3, top 10 or everyone. "Hot with the top 10" shows the symbols the leaders are crowding into and their buy/sell split. **Copy** opens the order ticket pre-filled with the same side at the same share of *your* portfolio. Each stock page also shows live league trades in that symbol. |
 | **Markets** | 20 simulated stocks across 6 sectors ticking every second. Search, sector filters, sparklines, a detail view with an interactive chart and range toggles, position and stats cards, and a bottom-sheet trade ticket (quick-size chips, exposure warnings). |
 | **League** | 30 rival traders plus you, ranked live. Rivals **trade continuously** against the live market in their own style, so ranks move as you watch. Podium for the top 3, sorting by score, return or lowest risk, and filters by risk profile. Each trader's page shows a rating dial, the reward/risk/consistency breakdown, a track record, current holdings, an equity curve and recent trades. |
-| **Profile** | Your score breakdown, a plain-English explainer of the scoring, tier ladder, theme (system/light/dark), Material You dynamic colour on Android 12+, reset portfolio, delete profile. |
+| **Profile** | Your score breakdown, **career** (every run with peak tier, rating and return), **start a new run**, a plain-English scoring explainer, the tier ladder with what each tier unlocks, theme, and Material You dynamic colour on Android 12+. |
 
 All state is persisted on-device as JSON (atomic writes).
+
+## Game rules
+
+Implemented in [`Progression`](composeApp/src/commonMain/kotlin/com/papertrading/domain/Progression.kt).
+
+| Tier (rating) | Buying power | Max single position | Tradable stocks |
+| --- | --- | --- | --- |
+| Bronze (0+) | 1× equity (cash only) | 25% | 9 of 20 (volatility ≤ 35%) |
+| Silver (400+) | 1.25× | 35% | 13 |
+| Gold (520+) | 1.5× | 50% | 17 |
+| Platinum (640+) | 2× | 75% | 20 |
+| Diamond (760+) | 3× | 100% | 20 |
+| Legend (860+) | 4× | 150% | 20 |
+
+- **Same start:** every run begins with $10,000 at Bronze, and rivals start there too.
+- **Unlocks** follow the *peak* tier of the current run, so a dip never forces you to sell. A
+  promotion dialog shows what you just unlocked.
+- **Margin:** buying power above 1× is borrowed (cash goes negative). If leveraged positions exceed
+  1.15× your allowed exposure, a **margin call** sells your largest positions until you're back
+  within limits.
+- **Bust:** if equity falls to 20% of the starting balance, positions are liquidated and the run
+  ends.
+- **New run:** anytime. The current run is archived to your career and you restart at $10,000 and
+  Bronze.
+- Leverage is a double-edged sword. Bigger positions and drawdowns raise your *risk* score, so
+  power used carelessly costs rating.
 
 ## The risk/reward score
 
@@ -39,7 +66,7 @@ equity is sampled.
 rating (0–1000) = 1000 × [ 0.45 · reward · (1 − ½·risk) + 0.35 · consistency + 0.20 · (1 − risk) ]
 ```
 
-- **Placement:** everyone starts at 350. Real performance phases in linearly over the first 10
+- **Placement:** every run starts at 350. Real performance phases in linearly over the first 10
   closed trades (`confidence = closed / 10`).
 - **Tiers:** Bronze 0 · Silver 400 · Gold 520 · Platinum 640 · Diamond 760 · Legend 860.
 - **Risk profile:** Conservative < 25 ≤ Balanced < 50 ≤ Aggressive < 75 ≤ High risk.

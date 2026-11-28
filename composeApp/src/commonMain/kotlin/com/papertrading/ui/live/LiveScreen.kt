@@ -41,6 +41,7 @@ import com.papertrading.data.LeaderboardEntry
 import com.papertrading.data.LeaderboardRepository
 import com.papertrading.data.StockCatalog
 import com.papertrading.domain.Account
+import com.papertrading.domain.Progression
 import com.papertrading.domain.TradeSide
 import com.papertrading.ui.components.ConnectedToggleGroup
 import com.papertrading.ui.components.LiveDot
@@ -58,9 +59,18 @@ enum class FeedScope(val label: String, val topN: Int) {
     EVERYONE("Everyone", Int.MAX_VALUE),
 }
 
-/** Whether the user can mirror [item]: buys always, sells only when they hold the symbol. */
-fun canCopy(item: FeedItem, account: Account): Boolean =
-    !item.isCurrentUser && (item.trade.side == TradeSide.BUY || account.position(item.trade.symbol) != null)
+/**
+ * Whether the user can mirror [item]: buys need the stock unlocked at their tier and an active run;
+ * sells need a position in the symbol.
+ */
+fun canCopy(item: FeedItem, account: Account): Boolean {
+    if (item.isCurrentUser) return false
+    return when (item.trade.side) {
+        TradeSide.BUY -> !account.busted && StockCatalog.bySymbol[item.trade.symbol]
+            ?.let { Progression.isUnlocked(it, Progression.power(account)) } == true
+        TradeSide.SELL -> account.position(item.trade.symbol) != null
+    }
+}
 
 /**
  * Live, ranked trade feed: every fill in the league as it happens, stamped with the trader's rank.

@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -62,7 +63,11 @@ import com.papertrading.AppGraph
 import com.papertrading.PlatformBackHandler
 import com.papertrading.domain.Account
 import com.papertrading.domain.Quote
+import com.papertrading.domain.Progression
 import com.papertrading.domain.Sector
+import com.papertrading.domain.Tier
+import com.papertrading.ui.theme.color
+import com.papertrading.ui.theme.containerColor
 import com.papertrading.ui.components.ChangePill
 import com.papertrading.ui.components.LiveDot
 import com.papertrading.ui.components.ScreenInsets
@@ -95,6 +100,7 @@ fun MarketsScreen(
             val detailSymbol = selectedSymbol ?: quotes.keys.firstOrNull()
             Row(Modifier.fillMaxSize()) {
                 MarketList(
+                    account = account,
                     quotes = quotes,
                     selectedSymbol = detailSymbol,
                     onSelect = onSelect,
@@ -136,7 +142,7 @@ fun MarketsScreen(
             ) { symbol ->
                 val quote = symbol?.let { quotes[it] }
                 if (quote == null) {
-                    MarketList(quotes = quotes, selectedSymbol = null, onSelect = onSelect, modifier = Modifier.fillMaxSize())
+                    MarketList(account = account, quotes = quotes, selectedSymbol = null, onSelect = onSelect, modifier = Modifier.fillMaxSize())
                 } else {
                     StockDetail(
                         graph = graph,
@@ -155,6 +161,7 @@ fun MarketsScreen(
 
 @Composable
 private fun MarketList(
+    account: Account,
     quotes: Map<String, Quote>,
     selectedSymbol: String?,
     onSelect: (String) -> Unit,
@@ -171,6 +178,7 @@ private fun MarketList(
                 it.stock.name.contains(query.trim(), ignoreCase = true)
         }
     val gainers = quotes.values.count { it.change >= 0 }
+    val power = Progression.power(account)
 
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -244,6 +252,7 @@ private fun MarketList(
             items(filtered, key = { it.symbol }) { quote ->
                 QuoteRow(
                     quote = quote,
+                    lockedUntil = Progression.unlockTier(quote.stock).takeIf { !Progression.isUnlocked(quote.stock, power) },
                     selected = quote.symbol == selectedSymbol,
                     onClick = { onSelect(quote.symbol) },
                     modifier = Modifier.animateItem(),
@@ -254,7 +263,7 @@ private fun MarketList(
 }
 
 @Composable
-private fun QuoteRow(quote: Quote, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun QuoteRow(quote: Quote, lockedUntil: Tier?, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val market = AppTheme.marketColors
     Row(
         modifier
@@ -266,12 +275,26 @@ private fun QuoteRow(quote: Quote, selected: Boolean, onClick: () -> Unit, modif
             .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TickerBadge(quote.symbol, quote.stock.sector)
+        Box {
+            TickerBadge(quote.symbol, quote.stock.sector, modifier = Modifier.alpha(if (lockedUntil != null) 0.55f else 1f))
+            if (lockedUntil != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(lockedUntil.containerColor(AppTheme.isDark)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Lock, contentDescription = "Locked", tint = lockedUntil.color(AppTheme.isDark), modifier = Modifier.size(12.dp))
+                }
+            }
+        }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(quote.symbol, style = MaterialTheme.typography.titleMedium)
             Text(
-                quote.stock.name,
+                if (lockedUntil != null) "Unlocks at ${lockedUntil.label}" else quote.stock.name,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

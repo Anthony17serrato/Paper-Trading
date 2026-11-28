@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -44,7 +46,7 @@ import com.papertrading.AppGraph
 import com.papertrading.domain.Account
 import com.papertrading.domain.Quote
 import com.papertrading.domain.TradeSide
-import com.papertrading.domain.TradingEngine
+import com.papertrading.domain.Progression
 import com.papertrading.ui.components.LiveDot
 import com.papertrading.ui.live.FeedRow
 import com.papertrading.ui.live.canCopy
@@ -106,6 +108,7 @@ fun StockDetail(
     val shownPrice = scrubIndex?.let { series.getOrNull(it) } ?: quote.price
     val rangeChange = if (series.isEmpty()) 0.0 else shownPrice / series.first() - 1
     val position = account.position(quote.symbol)
+    val unlocked = Progression.isUnlocked(quote.stock, Progression.power(account))
 
     Scaffold(
         modifier = modifier,
@@ -154,9 +157,23 @@ fun StockDetail(
                     ) { Text("Sell", style = MaterialTheme.typography.titleMedium) }
                     Button(
                         onClick = { ticket = TicketRequest(TradeSide.BUY) },
+                        enabled = unlocked && !account.busted,
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f).height(56.dp),
-                    ) { Text("Buy", style = MaterialTheme.typography.titleMedium) }
+                    ) {
+                        if (!unlocked) {
+                            Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            when {
+                                account.busted -> "Run over"
+                                !unlocked -> "Unlocks at ${Progression.unlockTier(quote.stock).label}"
+                                else -> "Buy"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
                 }
             }
         },
@@ -289,16 +306,19 @@ fun StockDetail(
         val prices = graph.market.quotes.value.mapValues { it.value.price }
         val portfolioValue = account.equity(prices)
         val owned = position?.quantity ?: 0
+        val maxBuy = Progression.maxBuyQuantity(account, quote.symbol, quote.price, prices)
         val initialQuantity = when {
             request.side == TradeSide.SELL && request.portfolioFraction != null -> owned
             request.portfolioFraction != null -> (request.portfolioFraction * portfolioValue / quote.price).toInt()
-                .coerceIn(1, maxOf(1, TradingEngine.maxAffordable(account.cash, quote.price)))
+                .coerceIn(1, maxOf(1, maxBuy))
             else -> 1
         }
         TradeSheet(
             quote = quote,
             account = account,
             portfolioValue = portfolioValue,
+            buyingPower = Progression.buyingPower(account, prices),
+            maxBuyQuantity = maxBuy,
             initialSide = request.side,
             initialQuantity = initialQuantity,
             source = request.source,

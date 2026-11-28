@@ -106,6 +106,14 @@ data class Account(
     val positions: List<Position> = emptyList(),
     val trades: List<Trade> = emptyList(),
     val equityHistory: List<EquityPoint> = emptyList(),
+    /** 1-based run counter. Starting a new run archives the current one into [pastRuns]. */
+    val runNumber: Int = 1,
+    val runStartedAt: Long = 0,
+    /** Highest tier reached this run. Trading power unlocks are keyed to it. */
+    val peakTier: Tier = Tier.BRONZE,
+    /** Set when equity collapses: the run is over and trading is disabled. */
+    val busted: Boolean = false,
+    val pastRuns: List<RunSummary> = emptyList(),
 ) {
     fun position(symbol: String): Position? = positions.firstOrNull { it.symbol == symbol }
 
@@ -113,4 +121,20 @@ data class Account(
         positions.sumOf { it.quantity * (prices[it.symbol] ?: it.averageCost) }
 
     fun equity(prices: Map<String, Double>): Double = cash + marketValue(prices)
+}
+
+/** An archived run, shown in the trader's career history. */
+@Serializable
+data class RunSummary(
+    val runNumber: Int,
+    val startedAt: Long,
+    val endedAt: Long,
+    val startingBalance: Double,
+    val finalEquity: Double,
+    val finalRating: Int,
+    val peakTier: Tier,
+    val trades: Int,
+    val busted: Boolean,
+) {
+    val totalReturn: Double get() = if (startingBalance > 0) finalEquity / startingBalance - 1 else 0.0
 }

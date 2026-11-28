@@ -1,6 +1,16 @@
 package com.papertrading.ui.profile
 
 import androidx.compose.foundation.layout.Arrangement
+import com.papertrading.util.formatPercent
+import com.papertrading.util.formatDecimal
+import com.papertrading.ui.theme.AppTheme
+import com.papertrading.data.StockCatalog
+import com.papertrading.domain.Progression
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,13 +25,11 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -56,7 +64,6 @@ import com.papertrading.ui.components.TierBadge
 import com.papertrading.ui.components.avatarColor
 import com.papertrading.ui.leaderboard.ScoreBreakdownCard
 import com.papertrading.util.formatMoney
-import com.papertrading.util.formatRelativeTime
 
 @Composable
 fun ProfileScreen(graph: AppGraph, account: Account) {
@@ -66,6 +73,7 @@ fun ProfileScreen(graph: AppGraph, account: Account) {
     val profile = account.profile
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var confirmReset by remember { mutableStateOf(false) }
+    val bestTier = (account.pastRuns.map { it.peakTier } + account.peakTier).max()
     var confirmDelete by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -112,14 +120,17 @@ fun ProfileScreen(graph: AppGraph, account: Account) {
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            StatTile("Started with", account.startingBalance.formatMoney(0), Modifier.weight(1f))
-                            StatTile("Joined", formatRelativeTime(profile.createdAt), Modifier.weight(1f))
+                            StatTile("Run", "#${account.runNumber}", Modifier.weight(1f))
+                            StatTile("Best tier", bestTier.label, Modifier.weight(1f))
                         }
                     }
                 }
             }
             me?.let { entry ->
                 item(key = "score") { ScoreBreakdownCard(entry.score) }
+            }
+            item(key = "career") {
+                CareerCard(account, currentRating = me?.score?.rating, currentEquity = me?.equity, onNewRun = { confirmReset = true })
             }
             item(key = "how") { HowScoringWorksCard() }
             item(key = "settings") {
@@ -152,16 +163,7 @@ fun ProfileScreen(graph: AppGraph, account: Account) {
                             )
                         }
                     }
-                    Spacer(Modifier.height(20.dp))
-                    OutlinedButton(
-                        onClick = { confirmReset = true },
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Reset portfolio")
-                    }
+                    Spacer(Modifier.height(12.dp))
                     TextButton(
                         onClick = { confirmDelete = true },
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
@@ -179,11 +181,17 @@ fun ProfileScreen(graph: AppGraph, account: Account) {
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
-            icon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
-            title = { Text("Reset portfolio?") },
-            text = { Text("Your cash returns to ${account.startingBalance.formatMoney(0)} and all positions and trade history are cleared. Your rating restarts from placement.") },
+            icon = { Icon(Icons.Rounded.RestartAlt, contentDescription = null) },
+            title = { Text("Start run #${account.runNumber + 1}?") },
+            text = {
+                Text(
+                    "Run #${account.runNumber} is archived to your career. You restart with " +
+                        "${Progression.STARTING_BALANCE.formatMoney(0)} at Bronze; your rating restarts from placement " +
+                        "and trading power must be earned again.",
+                )
+            },
             confirmButton = {
-                TextButton(onClick = { graph.trading.resetPortfolio(); confirmReset = false }) { Text("Reset") }
+                TextButton(onClick = { graph.trading.startNewRun(); confirmReset = false }) { Text("Start new run") }
             },
             dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
         )
@@ -222,17 +230,109 @@ private fun HowScoringWorksCard() {
             Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(16.dp))
-        Text("Tiers", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text("Tiers unlock trading power", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(
+            "Unlocks are kept for the rest of the run, even if your rating dips.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Tier.entries.forEach { tier ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    TierBadge(tier, size = 40.dp)
-                    Spacer(Modifier.height(4.dp))
-                    Text(tier.label, style = MaterialTheme.typography.labelSmall)
-                    Text("${tier.minRating}+", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Tier.entries.forEach { tier ->
+            val power = Progression.powerFor(tier)
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                TierBadge(tier, size = 32.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("${tier.label} · ${tier.minRating}+", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "${power.leverage.formatDecimal(2).trimEnd('0').trimEnd('.')}× buying power · " +
+                            "${power.maxPositionFraction.formatPercent(0, showSign = false)} max position · " +
+                            "${StockCatalog.stocks.count { Progression.isUnlocked(it, power) }} stocks",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
+    }
+}
+
+/** The current run plus every archived run, with the restart action. */
+@Composable
+private fun CareerCard(account: Account, currentRating: Int?, currentEquity: Double?, onNewRun: () -> Unit) {
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Career", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "${account.pastRuns.size + 1} run${if (account.pastRuns.isEmpty()) "" else "s"} · everyone starts at ${Progression.STARTING_BALANCE.formatMoney(0)}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            FilledTonalButton(onClick = onNewRun, shapes = ButtonDefaults.shapes()) {
+                Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("New run")
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        val equity = currentEquity ?: account.cash
+        RunRow(
+            title = "Run #${account.runNumber}" + if (account.busted) " · busted" else " · live",
+            tier = account.peakTier,
+            totalReturn = equity / account.startingBalance - 1,
+            rating = currentRating,
+            trades = account.trades.size,
+            highlight = true,
+        )
+        account.pastRuns.asReversed().forEach { run ->
+            RunRow(
+                title = "Run #${run.runNumber}" + if (run.busted) " · busted" else "",
+                tier = run.peakTier,
+                totalReturn = run.totalReturn,
+                rating = run.finalRating,
+                trades = run.trades,
+                highlight = false,
+            )
+        }
+        if (account.pastRuns.isEmpty()) {
+            Text(
+                "Not happy with where this run is heading? Start fresh anytime; this run will be kept here.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RunRow(title: String, tier: Tier, totalReturn: Double, rating: Int?, trades: Int, highlight: Boolean) {
+    val market = AppTheme.marketColors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(if (highlight) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TierBadge(tier, size = 36.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Peak ${tier.label} · ${rating ?: "—"} rating · $trades trades",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            totalReturn.formatPercent(1),
+            style = MaterialTheme.typography.titleMedium,
+            color = market.forChange(totalReturn),
+            fontWeight = FontWeight.Black,
+        )
     }
 }

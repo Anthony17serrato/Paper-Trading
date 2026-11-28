@@ -80,11 +80,11 @@ class MarketSimulator(
         const val HISTORY_SIZE = 600
 
         /** Fraction of a trading year that one tick represents. */
-        private const val DT = 1.0 / 25_200.0
+        private const val DT = 1.0 / 50_400.0
 
         /** Persistence of the momentum regime per tick (~50 tick half-life). */
         private const val TREND_PERSISTENCE = 0.986
-        private const val TREND_NOISE = 0.06
+        private const val TREND_NOISE = 0.012
 
         /** AR(1) momentum state in units of per-tick standard deviations. */
         fun nextTrend(previous: Double, random: Random): Double =

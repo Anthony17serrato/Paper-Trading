@@ -1,6 +1,11 @@
 package com.papertrading.data
 
 import com.papertrading.domain.Account
+import com.papertrading.domain.Progression
+import com.papertrading.domain.ScoreEngine
+import com.papertrading.domain.Tier
+import com.papertrading.domain.Trade
+import com.papertrading.domain.TradingPower
 import com.papertrading.domain.Avatar
 import com.papertrading.domain.EquityPoint
 import com.papertrading.domain.RiskAppetite
@@ -28,6 +33,16 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
+/** Moments in the game worth interrupting the player for. */
+sealed interface GameEvent {
+    /** Reached a new peak tier this run; [power] is what's now unlocked. */
+    data class Promotion(val tier: Tier, val power: TradingPower) : GameEvent
+    /** A leveraged account breached maintenance and these positions were sold. */
+    data class MarginCall(val sold: List<Trade>) : GameEvent
+    /** Equity collapsed; the run is over. */
+    data class Busted(val runNumber: Int, val finalEquity: Double) : GameEvent
+}
+
 sealed interface SessionState {
     data object Loading : SessionState
     data object Onboarding : SessionState
@@ -47,6 +62,11 @@ class TradingRepository(
 
     /** The user's own fills, so they appear in the live league feed. */
     val tradeEvents: SharedFlow<TradeEvent> = _tradeEvents.asSharedFlow()
+
+    private val _gameEvents = MutableSharedFlow<GameEvent>(replay = 1, extraBufferCapacity = 8)
+
+    /** Promotions, margin calls and busts, for celebratory / warning dialogs. */
+    val gameEvents: SharedFlow<GameEvent> = _gameEvents.asSharedFlow()
 
     val session: StateFlow<SessionState> = state
         .map { s ->
@@ -81,6 +101,13 @@ class TradingRepository(
                     recordEquity(force = false)
                 }
             }
+            // Game rules that depend on live prices: margin calls, busts and promotions.
+            launch {
+                while (isActive) {
+                    delay(RULES_CHECK_MILLIS)
+                    enforceRules()
+                }
+            }
         }
     }
 
@@ -90,8 +117,8 @@ class TradingRepository(
         avatar: Avatar,
         bio: String,
         riskAppetite: RiskAppetite,
-        startingBalance: Double,
     ) {
+        val startingBalance = Progression.STARTING_BALANCE
         val now = clock()
         val profile = TraderProfile(
             id = "user-" + Random.nextLong().toULong().toString(16),
@@ -107,6 +134,7 @@ class TradingRepository(
             startingBalance = startingBalance,
             cash = startingBalance,
             equityHistory = listOf(EquityPoint(now, startingBalance)),
+            runStartedAt = now,
         )
         state.update { (it ?: PersistedState()).copy(account = account) }
     }
@@ -119,6 +147,7 @@ class TradingRepository(
         val quotes = market.quotes.value
         val price = quotes[symbol]?.price ?: return TradeResult.Rejected(TradeRejection.INVALID_PRICE)
         val account = state.value?.account ?: return TradeResult.Rejected(TradeRejection.INVALID_PRICE)
+        val stock = quotes.getValue(symbol).stock
         val now = clock()
         val result = TradingEngine.execute(
             account = account,
@@ -128,31 +157,75 @@ class TradingRepository(
             price = price,
             prices = quotes.mapValues { it.value.price },
             timestamp = now,
-            id = "t-$now-" + Random.nextInt(0, 1_000_000),
+            id = nextTradeId(),
+            limits = Progression.limitsFor(account, stock),
         )
         if (result is TradeResult.Filled) {
             state.update { it?.copy(account = result.account) }
             recordEquity(force = true)
             _tradeEvents.tryEmit(TradeEvent(account.profile.id, result.trade))
+            enforceRules()
         }
         return result
     }
 
-    /** Keeps the profile but wipes cash, positions and history back to the starting balance. */
-    fun resetPortfolio() {
+    /** Archives the current run (keeping profile and career) and restarts at the standard balance. */
+    fun startNewRun() {
+        val prices = market.quotes.value.mapValues { it.value.price }
         val now = clock()
         state.update { s ->
             val account = s?.account ?: return@update s
-            s.copy(
-                account = account.copy(
-                    cash = account.startingBalance,
-                    positions = emptyList(),
-                    trades = emptyList(),
-                    equityHistory = listOf(EquityPoint(now, account.startingBalance)),
-                ),
-            )
+            val equity = account.equity(prices)
+            val rating = currentScore(account, prices).rating
+            s.copy(account = Progression.newRun(account, equity, rating, now))
         }
     }
+
+    private fun currentScore(account: Account, prices: Map<String, Double>) =
+        ScoreEngine.score(account.trades, account.equityHistory.map { it.equity } + account.equity(prices), account.startingBalance)
+
+    /** Applies price-dependent game rules. Safe to call often. */
+    private fun enforceRules() {
+        val prices = market.quotes.value.mapValues { it.value.price }
+        if (prices.isEmpty()) return
+        val now = clock()
+        val events = mutableListOf<GameEvent>()
+        val forcedSales = mutableListOf<Trade>()
+        state.update { s ->
+            events.clear()
+            forcedSales.clear()
+            var account = s?.account ?: return@update s
+            if (account.busted) return@update s
+
+            if (Progression.isBust(account, prices)) {
+                val (liquidated, sold) = Progression.liquidateAll(account, prices, now, ::nextTradeId)
+                account = liquidated.copy(busted = true)
+                forcedSales += sold
+                events += GameEvent.Busted(account.runNumber, account.equity(prices))
+            } else {
+                Progression.marginCall(account, prices, now, ::nextTradeId)?.let { (afterCall, sold) ->
+                    account = afterCall
+                    forcedSales += sold
+                    events += GameEvent.MarginCall(sold)
+                }
+                Progression.promotion(account, currentScore(account, prices).tier)?.let { tier ->
+                    account = account.copy(peakTier = tier)
+                    events += GameEvent.Promotion(tier, Progression.powerFor(tier))
+                }
+            }
+            if (account === s.account) s else s.copy(account = account)
+        }
+        val userId = state.value?.account?.profile?.id
+        if (userId != null) forcedSales.forEach { _tradeEvents.tryEmit(TradeEvent(userId, it)) }
+        events.forEach { _gameEvents.tryEmit(it) }
+    }
+
+    /** Clears the last game event so it isn't shown again (the flow replays one event). */
+    fun acknowledgeGameEvent() {
+        _gameEvents.resetReplayCache()
+    }
+
+    private fun nextTradeId(): String = "t-${clock()}-" + Random.nextInt(0, 1_000_000)
 
     fun deleteProfile() {
         state.update { it?.copy(account = null) }
@@ -177,6 +250,7 @@ class TradingRepository(
 
     private companion object {
         const val EQUITY_SAMPLE_MILLIS = 10_000L
+        const val RULES_CHECK_MILLIS = 2_000L
         const val MAX_EQUITY_POINTS = 1_000
     }
 }

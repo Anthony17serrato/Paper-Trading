@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -50,7 +51,9 @@ import com.papertrading.data.FeedItem
 import com.papertrading.data.LeaderboardEntry
 import com.papertrading.domain.Account
 import com.papertrading.domain.Quote
+import com.papertrading.domain.Progression
 import com.papertrading.domain.ScoreEngine
+import com.papertrading.ui.game.TradingPowerCard
 import com.papertrading.domain.Trade
 import com.papertrading.domain.TradeSide
 import com.papertrading.ui.components.ChangePill
@@ -102,7 +105,7 @@ fun PortfolioScreen(
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text("Hi, ${account.profile.displayName.substringBefore(' ')}") },
-                subtitle = { Text("Simulated market · prices update live") },
+                subtitle = { Text("Run #${account.runNumber} · simulated market, live prices") },
                 actions = {
                     TraderAvatar(account.profile.avatar, size = 40.dp, modifier = Modifier.padding(end = 12.dp))
                 },
@@ -117,11 +120,32 @@ fun PortfolioScreen(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalItemSpacing = 16.dp,
         ) {
+            if (account.busted) {
+                item(key = "busted", span = StaggeredGridItemSpan.FullLine) {
+                    SectionCard(color = MaterialTheme.colorScheme.errorContainer) {
+                        Text(
+                            "Run #${account.runNumber} is over",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                        Text(
+                            "Your equity fell below ${Progression.BUST_FRACTION.formatPercent(0, showSign = false)} of the starting balance. Start a new run from your profile, or here.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = { graph.trading.startNewRun() }, shapes = ButtonDefaults.shapes()) { Text("Start run #${account.runNumber + 1}") }
+                    }
+                }
+            }
             item(key = "equity", span = StaggeredGridItemSpan.FullLine) {
                 EquityCard(account, equity)
             }
             item(key = "rank") {
                 RankCard(me, totalTraders = entries.size, onClick = onOpenLeaderboard)
+            }
+            item(key = "power") {
+                TradingPowerCard(account, me?.score, Progression.buyingPower(account, prices))
             }
             item(key = "live") {
                 LiveFromTopCard(
@@ -187,7 +211,11 @@ private fun EquityCard(account: Account, equity: Double) {
         )
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatTile("Buying power", account.cash.formatCompactMoney(), Modifier.weight(1f))
+            if (account.cash >= 0) {
+                StatTile("Cash", account.cash.formatCompactMoney(), Modifier.weight(1f))
+            } else {
+                StatTile("Borrowed", (-account.cash).formatCompactMoney(), Modifier.weight(1f), valueColor = AppTheme.marketColors.risk)
+            }
             StatTile("Invested", invested.formatCompactMoney(), Modifier.weight(1f))
             StatTile("Positions", account.positions.size.toString(), Modifier.weight(1f))
         }

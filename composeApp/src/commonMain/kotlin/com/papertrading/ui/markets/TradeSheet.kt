@@ -42,7 +42,7 @@ import com.papertrading.domain.Account
 import com.papertrading.domain.Quote
 import com.papertrading.domain.TradeResult
 import com.papertrading.domain.TradeSide
-import com.papertrading.domain.TradingEngine
+import com.papertrading.domain.Progression
 import com.papertrading.ui.components.ConnectedToggleGroup
 import com.papertrading.ui.components.RollingText
 import com.papertrading.ui.components.TickerBadge
@@ -75,6 +75,8 @@ fun TradeSheet(
     quote: Quote,
     account: Account,
     portfolioValue: Double,
+    buyingPower: Double,
+    maxBuyQuantity: Int,
     initialSide: TradeSide,
     initialQuantity: Int = 1,
     source: String? = null,
@@ -93,7 +95,7 @@ fun TradeSheet(
 
     val owned = account.position(quote.symbol)?.quantity ?: 0
     val maxQty = when (side) {
-        TradeSide.BUY -> TradingEngine.maxAffordable(account.cash, quote.price)
+        TradeSide.BUY -> maxBuyQuantity
         TradeSide.SELL -> owned
     }
     val total = quantity * quote.price
@@ -132,7 +134,7 @@ fun TradeSheet(
                 onSelect = {
                     side = it
                     error = null
-                    quantity = quantity.coerceIn(1, maxOf(1, if (it == TradeSide.BUY) TradingEngine.maxAffordable(account.cash, quote.price) else owned))
+                    quantity = quantity.coerceIn(1, maxOf(1, if (it == TradeSide.BUY) maxBuyQuantity else owned))
                 },
                 label = { if (it == TradeSide.BUY) "Buy" else "Sell" },
                 modifier = Modifier.fillMaxWidth(),
@@ -169,7 +171,9 @@ fun TradeSheet(
             HorizontalDivider()
             SummaryRow("Estimated ${if (side == TradeSide.BUY) "cost" else "proceeds"}", total.formatMoney(), emphasize = true)
             if (side == TradeSide.BUY) {
-                SummaryRow("Buying power", account.cash.formatMoney())
+                val power = Progression.power(account)
+                SummaryRow("Buying power (${account.peakTier.label})", buyingPower.formatMoney())
+                SummaryRow("Max you can buy", "$maxBuyQuantity sh · ${power.maxPositionFraction.formatPercent(0, showSign = false)} position cap")
                 SummaryRow(
                     "Position size",
                     exposure.formatPercent(showSign = false) + " of portfolio",

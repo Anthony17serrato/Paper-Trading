@@ -10,7 +10,20 @@ enum class TradeRejection(val message: String) {
     INVALID_PRICE("This stock has no valid price right now."),
     INSUFFICIENT_FUNDS("Not enough buying power for this order."),
     INSUFFICIENT_SHARES("You don't own enough shares to sell."),
+    LOCKED_SYMBOL("Rank up to unlock this stock."),
+    POSITION_TOO_LARGE("That would exceed your tier's max position size."),
+    RUN_OVER("This run is over. Start a new run to keep trading."),
 }
+
+/**
+ * Tier-based limits for buys. Without limits, buys are cash-only. With limits, buying power is
+ * `equity × leverage − market value` (cash may go negative, i.e. margin).
+ */
+data class OrderLimits(
+    val leverage: Double,
+    val maxPositionFraction: Double,
+    val symbolUnlocked: Boolean,
+)
 
 /**
  * Pure, side-effect free order execution for market orders.
@@ -27,6 +40,7 @@ object TradingEngine {
         prices: Map<String, Double>,
         timestamp: Long,
         id: String,
+        limits: OrderLimits? = null,
     ): TradeResult {
         if (quantity <= 0) return TradeResult.Rejected(TradeRejection.INVALID_QUANTITY)
         if (!(price > 0.0) || price.isInfinite()) return TradeResult.Rejected(TradeRejection.INVALID_PRICE)
@@ -37,7 +51,19 @@ object TradingEngine {
 
         return when (side) {
             TradeSide.BUY -> {
-                if (notional > account.cash + EPSILON) return TradeResult.Rejected(TradeRejection.INSUFFICIENT_FUNDS)
+                if (limits == null) {
+                    if (notional > account.cash + EPSILON) return TradeResult.Rejected(TradeRejection.INSUFFICIENT_FUNDS)
+                } else {
+                    if (account.busted) return TradeResult.Rejected(TradeRejection.RUN_OVER)
+                    if (!limits.symbolUnlocked) return TradeResult.Rejected(TradeRejection.LOCKED_SYMBOL)
+                    val marketValue = account.marketValue(prices + (symbol to price))
+                    val buyingPower = equityBefore * limits.leverage - marketValue
+                    if (notional > buyingPower + EPSILON) return TradeResult.Rejected(TradeRejection.INSUFFICIENT_FUNDS)
+                    val positionValue = ((existing?.quantity ?: 0) + quantity) * price
+                    if (positionValue > equityBefore * limits.maxPositionFraction + EPSILON) {
+                        return TradeResult.Rejected(TradeRejection.POSITION_TOO_LARGE)
+                    }
+                }
                 val newQty = (existing?.quantity ?: 0) + quantity
                 val newAvg = ((existing?.costBasis ?: 0.0) + notional) / newQty
                 val position = Position(symbol, newQty, newAvg)

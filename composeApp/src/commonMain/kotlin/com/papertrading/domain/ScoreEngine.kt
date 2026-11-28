@@ -1,5 +1,6 @@
 package com.papertrading.domain
 
+import kotlinx.serialization.Serializable
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -28,6 +29,7 @@ data class PerformanceStats(
     val worstTrade: Double,
 )
 
+@Serializable
 enum class Tier(val label: String, val minRating: Int) {
     BRONZE("Bronze", 0),
     SILVER("Silver", 400),

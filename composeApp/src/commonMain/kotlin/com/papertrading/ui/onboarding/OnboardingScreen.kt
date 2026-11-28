@@ -60,15 +60,15 @@ import com.papertrading.ui.components.ConnectedToggleGroup
 import com.papertrading.ui.components.MorphingBlob
 import com.papertrading.ui.components.avatarColor
 import com.papertrading.ui.components.rememberPolygonShape
-import com.papertrading.util.formatCompactMoney
+import com.papertrading.domain.Progression
+import com.papertrading.util.formatMoney
 
 private val Emojis = listOf("🦊", "🐺", "🦁", "🐯", "🦉", "🐬", "🐙", "🦄", "🐉", "🦅", "🐼", "🐢", "🚀", "⚡", "🎯", "🌵", "🍀", "💎")
 private val Hues = listOf(150f, 200f, 260f, 300f, 340f, 20f, 45f, 90f)
-private val StartingBalances = listOf(10_000.0, 50_000.0, 100_000.0, 1_000_000.0)
 private val HandleRegex = Regex("^[a-z0-9_]{3,20}$")
 
 fun interface CreateProfile {
-    fun create(displayName: String, handle: String, avatar: Avatar, bio: String, riskAppetite: RiskAppetite, startingBalance: Double)
+    fun create(displayName: String, handle: String, avatar: Avatar, bio: String, riskAppetite: RiskAppetite)
 }
 
 @Composable
@@ -81,7 +81,6 @@ fun OnboardingScreen(takenHandles: Set<String>, onCreate: CreateProfile) {
     var shapeIndex by rememberSaveable { mutableIntStateOf(0) }
     var hue by rememberSaveable { mutableFloatStateOf(Hues.first()) }
     var appetite by rememberSaveable { mutableStateOf(RiskAppetite.BALANCED) }
-    var balance by rememberSaveable { mutableStateOf(100_000.0) }
 
     val avatar = Avatar(Emojis[emojiIndex], shapeIndex, hue)
     val effectiveHandle = if (handleEdited) handle else suggestHandle(name)
@@ -95,7 +94,7 @@ fun OnboardingScreen(takenHandles: Set<String>, onCreate: CreateProfile) {
     val canSubmit = name.trim().length in 2..24 && effectiveHandle.isNotEmpty() && handleError == null
 
     val submit = {
-        if (canSubmit) onCreate.create(name, effectiveHandle, avatar, bio, appetite, balance)
+        if (canSubmit) onCreate.create(name, effectiveHandle, avatar, bio, appetite)
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -194,20 +193,19 @@ fun OnboardingScreen(takenHandles: Set<String>, onCreate: CreateProfile) {
                     showCheck = false,
                 )
 
-                Label("Starting balance")
-                ConnectedToggleGroup(
-                    options = StartingBalances,
-                    selected = balance,
-                    onSelect = { balance = it },
-                    label = { it.formatCompactMoney().removeSuffix(".00") },
-                    modifier = Modifier.fillMaxWidth(),
-                    showCheck = false,
-                )
-                Text(
-                    "Returns are measured in percent, so every balance competes fairly on the leaderboard.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "Everyone starts with ${Progression.STARTING_BALANCE.formatMoney(0)}",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            "Rank up with good, well-sized trades to unlock more buying power, bigger positions " +
+                                "and more volatile stocks. Don't like where a run is heading? Start a new one anytime.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
 
                 Button(
                     onClick = submit,
