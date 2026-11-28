@@ -96,7 +96,7 @@ fun StockDetail(
     }
     val feed by graph.leaderboard.feed.collectAsState()
     val now by rememberNow()
-    val symbolFeed = feed.filter { it.trade.symbol == quote.symbol }.take(5)
+    val symbolFeed = feed.filter { it.trade.symbol == quote.symbol }.take(3)
     var lastPrice by remember { mutableStateOf(quote.price) }
     var rising by remember { mutableStateOf(true) }
     LaunchedEffect(quote.price) {
@@ -269,35 +269,6 @@ fun StockDetail(
                         )
                     }
                 }
-            }
-            item(key = "stats") {
-                SectionCard {
-                    Text("Stats", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StatTile("Session open", quote.open.formatMoney(), Modifier.weight(1f))
-                        StatTile("Session change", quote.changePercent.formatPercent(), Modifier.weight(1f), valueColor = market.forChange(quote.change))
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StatTile("${range.label} high", (series.maxOrNull() ?: quote.price).formatMoney(), Modifier.weight(1f))
-                        StatTile("${range.label} low", (series.minOrNull() ?: quote.price).formatMoney(), Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StatTile("Volatility (σ)", (quote.stock.volatility * 100).formatDecimal(0) + "%", Modifier.weight(1f))
-                        StatTile("Sector", quote.stock.sector.label, Modifier.weight(1f))
-                    }
-                }
-            }
-            item(key = "about") {
-                Text(
-                    "${quote.stock.name} is a fictional company. Prices are simulated with a random walk, " +
-                        "so higher volatility means bigger swings – and a higher risk score if you size up.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Normal,
-                )
             }
         }
     }

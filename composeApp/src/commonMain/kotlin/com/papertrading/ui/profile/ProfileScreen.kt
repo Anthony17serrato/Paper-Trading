@@ -1,6 +1,10 @@
 package com.papertrading.ui.profile
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import com.papertrading.util.formatPercent
 import com.papertrading.util.formatDecimal
 import com.papertrading.ui.theme.AppTheme
@@ -60,14 +64,13 @@ import com.papertrading.ui.components.ConnectedToggleGroup
 import com.papertrading.ui.components.MorphingBlob
 import com.papertrading.ui.components.ScreenInsets
 import com.papertrading.ui.components.SectionCard
-import com.papertrading.ui.components.StatTile
 import com.papertrading.ui.components.TierBadge
 import com.papertrading.ui.components.avatarColor
 import com.papertrading.ui.leaderboard.ScoreBreakdownCard
 import com.papertrading.util.formatMoney
 
 @Composable
-fun ProfileScreen(graph: AppGraph, account: Account) {
+fun ProfileScreen(graph: AppGraph, account: Account, onBack: () -> Unit) {
     val entries by graph.leaderboard.entries.collectAsState()
     val settings by graph.trading.settings.collectAsState()
     val me = entries.firstOrNull { it.isCurrentUser }
@@ -83,6 +86,9 @@ fun ProfileScreen(graph: AppGraph, account: Account) {
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text("Profile") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
+                },
                 subtitle = { Text("@${profile.handle}") },
                 scrollBehavior = scrollBehavior,
             )
@@ -114,16 +120,12 @@ fun ProfileScreen(graph: AppGraph, account: Account) {
                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                             )
                         }
-                        Spacer(Modifier.height(16.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            StatTile("Rank", me?.let { "#${it.rank}" } ?: "—", Modifier.weight(1f))
-                            StatTile("Appetite", profile.riskAppetite.label, Modifier.weight(1f))
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            StatTile("Run", "#${account.runNumber}", Modifier.weight(1f))
-                            StatTile("Best tier", bestTier.label, Modifier.weight(1f))
-                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            listOfNotNull(me?.let { "#${it.rank}" }, "Run #${account.runNumber}", "Best: ${bestTier.label}").joinToString(" · "),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
                     }
                 }
             }
@@ -216,8 +218,20 @@ fun ProfileScreen(graph: AppGraph, account: Account) {
 
 @Composable
 private fun HowScoringWorksCard() {
-    SectionCard {
-        Text("How the score works", style = MaterialTheme.typography.titleMedium)
+    var expanded by remember { mutableStateOf(false) }
+    SectionCard(onClick = { expanded = !expanded }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("How it works", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null)
+        }
+        if (!expanded) {
+            Text(
+                "Scoring, tiers, unlocks and AI traders",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@SectionCard
+        }
         Spacer(Modifier.height(8.dp))
         val points = listOf(
             "Reward (0–100)" to "Total return (40%), win rate (25%) and profit factor (35%).",

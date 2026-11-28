@@ -40,10 +40,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.papertrading.data.FeedItem
-import com.papertrading.data.HotSymbol
-import com.papertrading.domain.Sector
+import com.papertrading.domain.Progression
+import com.papertrading.domain.Account
+import com.papertrading.data.StockCatalog
 import com.papertrading.domain.TradeSide
-import com.papertrading.ui.components.TickerBadge
 import com.papertrading.ui.components.TraderAvatar
 import com.papertrading.ui.theme.AppTheme
 import com.papertrading.ui.theme.color
@@ -130,15 +130,9 @@ fun FeedRow(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (item.profile.isAi) {
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(6.dp))
                     AiBadge()
                 }
-                Text(
-                    " · ${item.tier.label} ${item.rating}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
             }
             Text(
                 buildAnnotatedString {
@@ -193,54 +187,15 @@ fun FeedRow(
     }
 }
 
-/** A symbol the top of the league is crowding into, with their buy/sell split. */
-@Composable
-fun HotSymbolCard(
-    hot: HotSymbol,
-    sector: Sector,
-    topN: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val market = AppTheme.marketColors
-    Surface(
-        onClick = onClick,
-        modifier = modifier.width(168.dp),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TickerBadge(hot.symbol, sector, size = 36.dp)
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(hot.symbol, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "${hot.traders} of top $topN",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            val buyShare = if (hot.trades == 0) 0.5f else hot.buys.toFloat() / hot.trades
-            Row(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)) {
-                if (buyShare > 0f) Box(Modifier.weight(buyShare).height(8.dp).background(market.gain))
-                if (buyShare < 1f) Box(Modifier.weight(1f - buyShare).height(8.dp).background(market.loss))
-            }
-            Text(
-                when {
-                    hot.bias > 0.2 -> "${(buyShare * 100).toInt()}% buying"
-                    hot.bias < -0.2 -> "${((1 - buyShare) * 100).toInt()}% selling"
-                    else -> "Mixed flow"
-                },
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = when {
-                    hot.bias > 0.2 -> market.gain
-                    hot.bias < -0.2 -> market.loss
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-        }
+/**
+ * Whether the user can mirror [item]: buys need the stock unlocked at their tier and an active run;
+ * sells need a position in the symbol.
+ */
+fun canCopy(item: FeedItem, account: Account): Boolean {
+    if (item.isCurrentUser) return false
+    return when (item.trade.side) {
+        TradeSide.BUY -> !account.busted && StockCatalog.bySymbol[item.trade.symbol]
+            ?.let { Progression.isUnlocked(it, Progression.power(account)) } == true
+        TradeSide.SELL -> account.position(item.trade.symbol) != null
     }
 }

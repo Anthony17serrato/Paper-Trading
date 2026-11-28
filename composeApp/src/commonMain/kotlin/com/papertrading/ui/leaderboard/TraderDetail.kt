@@ -262,16 +262,10 @@ private fun StatsGrid(entry: LeaderboardEntry) {
     val market = AppTheme.marketColors
     val s = entry.score.stats
     val tiles = listOf(
-        Triple("Total return", s.totalReturn.formatPercent(), market.forChange(s.totalReturn)),
+        Triple("Return", s.totalReturn.formatPercent(), market.forChange(s.totalReturn)),
         Triple("Max drawdown", s.maxDrawdown.formatPercent(showSign = false), market.risk),
         Triple("Win rate", s.winRate.formatPercent(0, showSign = false), null),
-        Triple("Profit factor", if (s.closedTrades == 0) "—" else s.profitFactor.formatDecimal(2), null),
-        Triple("Avg position", s.averageExposure.formatPercent(1, showSign = false), null),
         Triple("Closed trades", s.closedTrades.toString(), null),
-        Triple("Avg win", s.averageWin.formatPercent(), market.gain),
-        Triple("Avg loss", s.averageLoss.formatPercent(), market.loss),
-        Triple("Best trade", s.bestTrade.formatPercent(), market.forChange(s.bestTrade)),
-        Triple("Worst trade", s.worstTrade.formatPercent(), market.forChange(s.worstTrade)),
     )
     SectionCard {
         Text("Track record", style = MaterialTheme.typography.titleMedium)

@@ -1,9 +1,5 @@
 package com.papertrading.ui.leaderboard
 
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.Icons
-import com.papertrading.ui.components.AiBadge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -27,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
@@ -56,41 +51,48 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.papertrading.AppGraph
 import com.papertrading.PlatformBackHandler
+import com.papertrading.data.FeedItem
 import com.papertrading.data.LeaderboardEntry
-import com.papertrading.domain.RiskProfile
+import com.papertrading.domain.Account
+import com.papertrading.ui.components.AiBadge
 import com.papertrading.ui.components.ConnectedToggleGroup
-import com.papertrading.ui.components.MiniRiskReward
+import com.papertrading.ui.components.LiveDot
 import com.papertrading.ui.components.MorphingBlob
 import com.papertrading.ui.components.ScreenInsets
 import com.papertrading.ui.components.TierChip
 import com.papertrading.ui.components.TraderAvatar
+import com.papertrading.ui.live.FeedRow
+import com.papertrading.ui.live.canCopy
+import com.papertrading.ui.live.rememberNow
 import com.papertrading.ui.theme.AppTheme
 import com.papertrading.ui.theme.color
 import com.papertrading.ui.theme.containerColor
-import com.papertrading.util.formatPercent
 
-enum class LeaderboardSort(val label: String) {
-    SCORE("Score"),
-    RETURN("Return"),
-    LOW_RISK("Low risk"),
-}
+/** The two views of the league: who's winning, and what they're doing right now. */
+enum class LeagueView(val label: String) { RANKINGS("Rankings"), LIVE("Live trades") }
 
+/**
+ * League = rankings + live trades, one toggle apart. Side-by-side with the trader's page on wide
+ * windows; push/pop on phones.
+ */
 @Composable
-fun LeaderboardScreen(
+fun LeagueScreen(
     graph: AppGraph,
+    account: Account,
     selectedTraderId: String?,
     onSelect: (String?) -> Unit,
+    onCopy: (FeedItem) -> Unit,
 ) {
     val entries by graph.leaderboard.entries.collectAsState()
-
     val motion = MaterialTheme.motionScheme
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val twoPane = maxWidth >= 760.dp
         if (twoPane) {
             val listWidth = (maxWidth * 0.45f).coerceIn(360.dp, 520.dp)
             val selected = entries.firstOrNull { it.profile.id == selectedTraderId } ?: entries.firstOrNull()
             Row(Modifier.fillMaxSize()) {
-                LeaderboardList(entries, selected?.profile?.id, onSelect, Modifier.width(listWidth).fillMaxHeight())
+                LeagueList(graph, account, entries, selected?.profile?.id, onSelect, onCopy, Modifier.width(listWidth).fillMaxHeight())
                 Box(Modifier.weight(1f).fillMaxHeight().padding(top = 8.dp, end = 8.dp, bottom = 8.dp)) {
                     AnimatedContent(
                         targetState = selected?.profile?.id,
@@ -113,11 +115,11 @@ fun LeaderboardScreen(
                     (slideInHorizontally(spec) { if (forward) it / 3 else -it / 3 } + fadeIn()) togetherWith
                         (slideOutHorizontally(spec) { if (forward) -it / 3 else it / 3 } + fadeOut())
                 },
-                label = "leaderboard",
+                label = "league",
             ) { id ->
                 val entry = id?.let { traderId -> entries.firstOrNull { it.profile.id == traderId } }
                 if (entry == null) {
-                    LeaderboardList(entries, null, onSelect, Modifier.fillMaxSize())
+                    LeagueList(graph, account, entries, null, onSelect, onCopy, Modifier.fillMaxSize())
                 } else {
                     TraderDetail(entry, totalTraders = entries.size, onBack = { onSelect(null) })
                 }
@@ -127,29 +129,26 @@ fun LeaderboardScreen(
 }
 
 @Composable
-private fun LeaderboardList(
+private fun LeagueList(
+    graph: AppGraph,
+    account: Account,
     entries: List<LeaderboardEntry>,
     selectedId: String?,
     onSelect: (String) -> Unit,
+    onCopy: (FeedItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var filter by rememberSaveable { mutableStateOf<RiskProfile?>(null) }
-    var sort by rememberSaveable { mutableStateOf(LeaderboardSort.SCORE) }
+    var view by rememberSaveable { mutableStateOf(LeagueView.RANKINGS) }
     var humansOnly by rememberSaveable { mutableStateOf(false) }
+    var topTenOnly by rememberSaveable { mutableStateOf(true) }
+    val feed by graph.leaderboard.feed.collectAsState()
+    val now by rememberNow()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-
-    val visible = entries
-        .filter { filter == null || it.score.riskProfile == filter }
-        .filter { !humansOnly || !it.profile.isAi }
-        .let { list ->
-            when (sort) {
-                LeaderboardSort.SCORE -> list.sortedBy { it.rank }
-                LeaderboardSort.RETURN -> list.sortedByDescending { it.totalReturn }
-                LeaderboardSort.LOW_RISK -> list.sortedWith(compareBy<LeaderboardEntry> { it.score.risk }.thenBy { it.rank })
-            }
-        }
-    val showPodium = filter == null && !humansOnly && sort == LeaderboardSort.SCORE && visible.size >= 3
     val me = entries.firstOrNull { it.isCurrentUser }
+
+    val ranked = entries.filter { !humansOnly || !it.profile.isAi }
+    val showPodium = !humansOnly && ranked.size >= 3
+    val trades = feed.filter { !topTenOnly || it.rank <= 10 }
 
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -157,9 +156,7 @@ private fun LeaderboardList(
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text("League") },
-                subtitle = {
-                    Text(if (me != null) "You're #${me.rank} of ${entries.size} · ranked by risk-adjusted score" else "Ranked by risk-adjusted score")
-                },
+                subtitle = { Text(if (me != null) "You're #${me.rank} of ${entries.size}" else "Ranked by risk-adjusted score") },
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -168,68 +165,82 @@ private fun LeaderboardList(
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { LoadingIndicator() }
             return@Scaffold
         }
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(bottom = 24.dp),
-        ) {
-            item(key = "controls") {
-                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ConnectedToggleGroup(
-                        options = LeaderboardSort.entries,
-                        selected = sort,
-                        onSelect = { sort = it },
-                        label = { it.label },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
+            item(key = "view") {
+                ConnectedToggleGroup(
+                    options = LeagueView.entries,
+                    selected = view,
+                    onSelect = { view = it },
+                    label = { it.label },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    showCheck = false,
+                )
             }
-            item(key = "filters") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    item {
-                        FilterChip(
+            item(key = "filter-${view.name}") {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    when (view) {
+                        LeagueView.RANKINGS -> FilterChip(
                             selected = humansOnly,
                             onClick = { humansOnly = !humansOnly },
                             label = { Text("Humans only") },
-                            leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        )
+                        LeagueView.LIVE -> {
+                            LiveDot()
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (topTenOnly) "Trades from the top 10" else "Every trade in the league",
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.weight(1f),
+                            )
+                            FilterChip(selected = topTenOnly, onClick = { topTenOnly = !topTenOnly }, label = { Text("Top 10") })
+                        }
+                    }
+                }
+            }
+            when (view) {
+                LeagueView.RANKINGS -> {
+                    if (showPodium) {
+                        item(key = "podium") { Podium(ranked.take(3), onSelect, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+                    }
+                    val rows = if (showPodium) ranked.drop(3) else ranked
+                    if (rows.isEmpty() && !showPodium) {
+                        item(key = "empty") {
+                            Text(
+                                "No human traders here yet. AI profiles fill the league until real users arrive.",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(24.dp),
+                            )
+                        }
+                    }
+                    items(rows, key = { it.profile.id }) { entry ->
+                        LeaderRow(entry, entry.profile.id == selectedId, { onSelect(entry.profile.id) }, Modifier.animateItem())
+                    }
+                }
+                LeagueView.LIVE -> {
+                    if (trades.isEmpty()) {
+                        item(key = "waiting") {
+                            Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                LoadingIndicator()
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    "Waiting for the next trade…",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    items(trades, key = { it.id }) { item ->
+                        FeedRow(
+                            item = item,
+                            now = now,
+                            onClick = { onSelect(item.profile.id) },
+                            onCopy = if (canCopy(item, account)) ({ onCopy(item) }) else null,
+                            modifier = Modifier.animateItem(),
                         )
                     }
-                    item { FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("All profiles") }) }
-                    items(RiskProfile.entries) { profile ->
-                        FilterChip(
-                            selected = filter == profile,
-                            onClick = { filter = if (filter == profile) null else profile },
-                            label = { Text(profile.label) },
-                        )
-                    }
                 }
-            }
-            if (showPodium) {
-                item(key = "podium") {
-                    Podium(visible.take(3), onSelect, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                }
-            }
-            val rows = if (showPodium) visible.drop(3) else visible
-            if (rows.isEmpty() && !showPodium) {
-                item(key = "empty") {
-                    Text(
-                        if (humansOnly) "No human traders here yet. AI profiles fill the league until real users arrive." else "No traders in this risk profile yet.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(24.dp),
-                    )
-                }
-            }
-            items(rows, key = { it.profile.id }) { entry ->
-                LeaderRow(
-                    entry = entry,
-                    sort = sort,
-                    selected = entry.profile.id == selectedId,
-                    onClick = { onSelect(entry.profile.id) },
-                    modifier = Modifier.animateItem(),
-                )
             }
         }
     }
@@ -307,14 +318,7 @@ private fun Podium(top: List<LeaderboardEntry>, onSelect: (String) -> Unit, modi
 }
 
 @Composable
-private fun LeaderRow(
-    entry: LeaderboardEntry,
-    sort: LeaderboardSort,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val market = AppTheme.marketColors
+private fun LeaderRow(entry: LeaderboardEntry, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val background = when {
         entry.isCurrentUser -> MaterialTheme.colorScheme.primaryContainer
         selected -> MaterialTheme.colorScheme.secondaryContainer
@@ -343,7 +347,7 @@ private fun LeaderRow(
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (entry.isCurrentUser) "${entry.profile.displayName} (you)" else entry.profile.displayName,
+                    if (entry.isCurrentUser) "You" else entry.profile.displayName,
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -354,44 +358,9 @@ private fun LeaderRow(
                     AiBadge()
                 }
             }
-            Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TierChip(entry.score.tier, provisional = entry.score.isProvisional)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    entry.score.riskProfile.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-            }
+            Spacer(Modifier.height(4.dp))
+            TierChip(entry.score.tier, provisional = entry.score.isProvisional)
         }
-        Spacer(Modifier.width(8.dp))
-        MiniRiskReward(entry.score)
-        Spacer(Modifier.width(12.dp))
-        Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(64.dp)) {
-            when (sort) {
-                LeaderboardSort.RETURN -> {
-                    Text(
-                        entry.totalReturn.formatPercent(1),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = market.forChange(entry.totalReturn),
-                        fontWeight = FontWeight.Black,
-                        maxLines = 1,
-                    )
-                    Text("return", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                LeaderboardSort.LOW_RISK -> {
-                    Text(entry.score.risk.toString(), style = MaterialTheme.typography.titleMedium, color = market.risk, fontWeight = FontWeight.Black)
-                    Text("risk", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                LeaderboardSort.SCORE -> {
-                    Text(entry.score.rating.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
-                    Text("rating", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
+        Text(entry.score.rating.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
     }
 }

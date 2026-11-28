@@ -154,7 +154,7 @@ fun TradeSheet(
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                listOf(10 to "10", 25 to "25%", 50 to "50%", 100 to "Max").forEach { (value, label) ->
+                listOf(10 to "10", 50 to "Half", 100 to "Max").forEach { (value, label) ->
                     SuggestionChip(
                         onClick = {
                             error = null
@@ -171,14 +171,7 @@ fun TradeSheet(
             HorizontalDivider()
             SummaryRow("Estimated ${if (side == TradeSide.BUY) "cost" else "proceeds"}", total.formatMoney(), emphasize = true)
             if (side == TradeSide.BUY) {
-                val power = Progression.power(account)
-                SummaryRow("Buying power (${account.peakTier.label})", buyingPower.formatMoney())
-                SummaryRow("Max you can buy", "$maxBuyQuantity sh · ${power.maxPositionFraction.formatPercent(0, showSign = false)} position cap")
-                SummaryRow(
-                    "Position size",
-                    exposure.formatPercent(showSign = false) + " of portfolio",
-                    valueColor = if (exposure > 0.5) market.risk else null,
-                )
+                SummaryRow("Buying power", buyingPower.formatMoney())
             } else {
                 SummaryRow("Shares owned", owned.toString())
                 account.position(quote.symbol)?.let { p ->

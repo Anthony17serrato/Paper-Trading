@@ -1,16 +1,10 @@
 package com.papertrading
 
 import com.papertrading.data.CompetitorGenerator
-import com.papertrading.data.FeedItem
-import com.papertrading.data.LeaderboardRepository
 import com.papertrading.data.MarketSimulator
 import com.papertrading.data.RivalTradingEngine
 import com.papertrading.data.StockCatalog
-import com.papertrading.domain.Avatar
-import com.papertrading.domain.Tier
-import com.papertrading.domain.Trade
 import com.papertrading.domain.TradeSide
-import com.papertrading.domain.TraderProfile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -68,32 +62,5 @@ class LiveLeagueTest {
         val skilledAvg = skilled.map(::liveReturn).average()
         val unskilledAvg = unskilled.map(::liveReturn).average()
         assertTrue(skilledAvg > unskilledAvg, "skilled=$skilledAvg unskilled=$unskilledAvg")
-    }
-
-    private fun item(trader: String, rank: Int, symbol: String, side: TradeSide, user: Boolean = false) = FeedItem(
-        trade = Trade("$trader-$symbol-$side-$rank", symbol, side, 1, 10.0, 0),
-        profile = TraderProfile(trader, trader, trader, Avatar("🦊", 0, 0f), createdAt = 0),
-        rank = rank,
-        tier = Tier.GOLD,
-        rating = 600,
-        isCurrentUser = user,
-    )
-
-    @Test
-    fun hotSymbolsOnlyCountTopTradersAndRankByBreadth() {
-        val feed = listOf(
-            item("a", 1, "NOVA", TradeSide.BUY),
-            item("b", 2, "NOVA", TradeSide.BUY),
-            item("c", 3, "NOVA", TradeSide.SELL),
-            item("a", 1, "HLX", TradeSide.BUY),
-            item("a", 1, "HLX", TradeSide.BUY),
-            item("a", 1, "HLX", TradeSide.SELL),
-            item("z", 25, "KITE", TradeSide.BUY), // outside the top 10
-            item("me", 2, "MINT", TradeSide.BUY, user = true), // the user is never "hot"
-        )
-        val hot = LeaderboardRepository.hotSymbols(feed, topN = 10)
-        assertEquals(listOf("NOVA", "HLX"), hot.map { it.symbol })
-        assertEquals(3, hot[0].traders)
-        assertEquals(1.0 / 3, hot[0].bias, 1e-9)
     }
 }

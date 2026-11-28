@@ -49,9 +49,9 @@ import com.papertrading.util.formatDecimal
 import com.papertrading.util.formatMoney
 import com.papertrading.util.formatPercent
 
-private fun TradingPower.unlockedStocks(): Int = StockCatalog.stocks.count { Progression.isUnlocked(it, this) }
+fun TradingPower.unlockedStocks(): Int = StockCatalog.stocks.count { Progression.isUnlocked(it, this) }
 
-private fun TradingPower.leverageLabel(): String =
+fun TradingPower.leverageLabel(): String =
     if (leverage % 1.0 == 0.0) "${leverage.formatDecimal(0)}×" else "${leverage.formatDecimal(2).trimEnd('0')}×"
 
 /** One perk line: icon, title, value; highlighted when it improved versus [previous]. */
@@ -100,84 +100,15 @@ fun PerksList(power: TradingPower, previous: TradingPower? = null) {
     }
 }
 
-/**
- * Current trading power and what the next rank unlocks, with progress towards it. Unlocks are
- * earned with the run's peak tier; progress tracks the live rating.
- */
-@Composable
-fun TradingPowerCard(account: Account, score: RiskRewardScore?, buyingPower: Double, modifier: Modifier = Modifier) {
-    val dark = AppTheme.isDark
-    val power = Progression.power(account)
-    val next = account.peakTier.next
-    SectionCard(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Trading power", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    "Unlocked at ${account.peakTier.label} · Run #${account.runNumber}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(buyingPower.formatMoney(0), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
-                Text("available to buy", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        PerksList(power)
-        if (next != null) {
-            val nextPower = Progression.powerFor(next)
-            val rating = score?.rating ?: 0
-            val progress = ((rating - account.peakTier.minRating).toFloat() / (next.minRating - account.peakTier.minRating)).coerceIn(0f, 1f)
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TierBadge(next, size = 32.dp)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Next: ${next.label} at ${next.minRating}", style = MaterialTheme.typography.titleSmall)
-                    val gains = buildList {
-                        if (nextPower.leverage > power.leverage) add("${nextPower.leverageLabel()} buying power")
-                        if (nextPower.maxPositionFraction > power.maxPositionFraction) {
-                            add("${nextPower.maxPositionFraction.formatPercent(0, showSign = false)} positions")
-                        }
-                        val newStocks = nextPower.unlockedStocks() - power.unlockedStocks()
-                        if (newStocks > 0) add("+$newStocks stocks")
-                    }
-                    Text(
-                        gains.joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    if (rating >= next.minRating) "Ready" else "${next.minRating - rating} pts",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = next.color(dark),
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            LinearWavyProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth(),
-                color = next.color(dark),
-                trackColor = next.containerColor(dark),
-            )
-            if (score?.isProvisional == true) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Finish placement (${score.stats.closedTrades}/10 closed trades) to start climbing.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            Spacer(Modifier.height(8.dp))
-            Text("Maximum trading power unlocked.", style = MaterialTheme.typography.titleSmall, color = Tier.LEGEND.color(dark))
-        }
+/** What the next tier adds, e.g. "1.25× buying power · 35% positions · +4 stocks". */
+fun nextUnlockSummary(current: TradingPower, next: TradingPower): String = buildList {
+    if (next.leverage > current.leverage) add("${next.leverageLabel()} buying power")
+    if (next.maxPositionFraction > current.maxPositionFraction) {
+        add("${next.maxPositionFraction.formatPercent(0, showSign = false)} positions")
     }
-}
+    val newStocks = next.unlockedStocks() - current.unlockedStocks()
+    if (newStocks > 0) add("+$newStocks stocks")
+}.joinToString(" · ")
 
 /** Celebrations and warnings raised by the game rules. */
 @Composable

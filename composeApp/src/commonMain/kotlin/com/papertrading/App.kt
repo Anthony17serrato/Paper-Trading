@@ -8,16 +8,12 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.outlined.EmojiEvents
-import androidx.compose.material.icons.outlined.PieChart
-import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -40,14 +36,13 @@ import com.papertrading.data.FeedItem
 import com.papertrading.data.GameEvent
 import com.papertrading.data.SessionState
 import com.papertrading.domain.Account
-import com.papertrading.ui.leaderboard.LeaderboardScreen
+import com.papertrading.ui.leaderboard.LeagueScreen
 import com.papertrading.ui.game.GameEventDialog
-import com.papertrading.ui.live.LiveScreen
+import com.papertrading.ui.home.HomeScreen
 import com.papertrading.ui.markets.MarketsScreen
 import com.papertrading.ui.markets.TicketRequest
 import com.papertrading.ui.markets.toTicketRequest
 import com.papertrading.ui.onboarding.OnboardingScreen
-import com.papertrading.ui.portfolio.PortfolioScreen
 import com.papertrading.ui.profile.ProfileScreen
 import com.papertrading.ui.theme.PaperTradingTheme
 
@@ -78,12 +73,11 @@ fun App(graph: AppGraph) {
     }
 }
 
+/** Three tabs that mirror the core loop: how am I doing → trade → who's winning. */
 enum class Destination(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
-    PORTFOLIO("Portfolio", Icons.Outlined.PieChart, Icons.Rounded.PieChart),
-    MARKETS("Markets", Icons.AutoMirrored.Outlined.ShowChart, Icons.AutoMirrored.Rounded.ShowChart),
-    LIVE("Live", Icons.Outlined.Bolt, Icons.Rounded.Bolt),
-    LEADERBOARD("League", Icons.Outlined.EmojiEvents, Icons.Rounded.EmojiEvents),
-    PROFILE("Profile", Icons.Outlined.AccountCircle, Icons.Rounded.AccountCircle),
+    HOME("Home", Icons.Outlined.Home, Icons.Rounded.Home),
+    TRADE("Trade", Icons.AutoMirrored.Outlined.ShowChart, Icons.AutoMirrored.Rounded.ShowChart),
+    LEAGUE("League", Icons.Outlined.EmojiEvents, Icons.Rounded.EmojiEvents),
 }
 
 /**
@@ -93,7 +87,8 @@ enum class Destination(val label: String, val icon: ImageVector, val selectedIco
  */
 @Composable
 private fun MainScaffold(graph: AppGraph, account: Account) {
-    var destination by rememberSaveable { mutableStateOf(Destination.PORTFOLIO) }
+    var destination by rememberSaveable { mutableStateOf(Destination.HOME) }
+    var showProfile by rememberSaveable { mutableStateOf(false) }
     var selectedSymbol by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedTraderId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingTicket by remember { mutableStateOf<TicketRequest?>(null) }
@@ -108,17 +103,18 @@ private fun MainScaffold(graph: AppGraph, account: Account) {
             },
             onStartNewRun = {
                 graph.trading.startNewRun()
-                destination = Destination.PORTFOLIO
+                showProfile = false
+                destination = Destination.HOME
             },
         )
     }
     val openTrader: (String) -> Unit = { id ->
         selectedTraderId = id
-        destination = Destination.LEADERBOARD
+        destination = Destination.LEAGUE
     }
     val openStock: (String) -> Unit = { symbol ->
         selectedSymbol = symbol
-        destination = Destination.MARKETS
+        destination = Destination.TRADE
     }
     val copyTrade: (FeedItem) -> Unit = { item ->
         pendingTicket = item.toTicketRequest()
@@ -135,9 +131,10 @@ private fun MainScaffold(graph: AppGraph, account: Account) {
                     onClick = {
                         if (selected) {
                             // Re-selecting a tab pops it back to its root.
-                            if (item == Destination.MARKETS) selectedSymbol = null
-                            if (item == Destination.LEADERBOARD) selectedTraderId = null
+                            if (item == Destination.TRADE) selectedSymbol = null
+                            if (item == Destination.LEAGUE) selectedTraderId = null
                         }
+                        showProfile = false
                         destination = item
                     },
                     icon = { Icon(if (selected) item.selectedIcon else item.icon, contentDescription = null) },
@@ -146,23 +143,24 @@ private fun MainScaffold(graph: AppGraph, account: Account) {
             }
         },
     ) {
+        // Profile is a secondary screen opened from the avatar on Home, not a tab.
+        PlatformBackHandler(enabled = showProfile) { showProfile = false }
         AnimatedContent(
-            targetState = destination,
+            targetState = if (showProfile) null else destination,
             transitionSpec = { fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec()) },
             label = "destination",
         ) { current ->
             when (current) {
-                Destination.PORTFOLIO -> PortfolioScreen(
+                null -> ProfileScreen(graph = graph, account = account, onBack = { showProfile = false })
+                Destination.HOME -> HomeScreen(
                     graph = graph,
                     account = account,
+                    onOpenProfile = { showProfile = true },
                     onOpenStock = openStock,
-                    onOpenLeaderboard = { destination = Destination.LEADERBOARD },
-                    onExploreMarkets = { selectedSymbol = null; destination = Destination.MARKETS },
-                    onOpenLive = { destination = Destination.LIVE },
-                    onOpenTrader = openTrader,
-                    onCopy = copyTrade,
+                    onOpenLeague = { destination = Destination.LEAGUE },
+                    onStartTrading = { selectedSymbol = null; destination = Destination.TRADE },
                 )
-                Destination.MARKETS -> MarketsScreen(
+                Destination.TRADE -> MarketsScreen(
                     graph = graph,
                     account = account,
                     selectedSymbol = selectedSymbol,
@@ -171,19 +169,13 @@ private fun MainScaffold(graph: AppGraph, account: Account) {
                     onTicketRequestConsumed = { pendingTicket = null },
                     onOpenTrader = openTrader,
                 )
-                Destination.LIVE -> LiveScreen(
+                Destination.LEAGUE -> LeagueScreen(
                     graph = graph,
                     account = account,
-                    onOpenTrader = openTrader,
-                    onOpenStock = openStock,
-                    onCopy = copyTrade,
-                )
-                Destination.LEADERBOARD -> LeaderboardScreen(
-                    graph = graph,
                     selectedTraderId = selectedTraderId,
                     onSelect = { selectedTraderId = it },
+                    onCopy = copyTrade,
                 )
-                Destination.PROFILE -> ProfileScreen(graph = graph, account = account)
             }
         }
     }

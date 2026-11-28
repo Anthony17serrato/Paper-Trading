@@ -7,7 +7,6 @@ import com.papertrading.domain.RiskRewardScore
 import com.papertrading.domain.ScoreEngine
 import com.papertrading.domain.Tier
 import com.papertrading.domain.Trade
-import com.papertrading.domain.TradeSide
 import com.papertrading.domain.TraderProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,18 +47,6 @@ data class FeedItem(
     val isCurrentUser: Boolean,
 ) {
     val id: String get() = trade.id
-}
-
-/** How the top of the league is positioned in one symbol, derived from recent feed activity. */
-data class HotSymbol(
-    val symbol: String,
-    val buys: Int,
-    val sells: Int,
-    val traders: Int,
-) {
-    val trades: Int get() = buys + sells
-    /** -1 (all selling) .. +1 (all buying). */
-    val bias: Double get() = if (trades == 0) 0.0 else (buys - sells).toDouble() / trades
 }
 
 /**
@@ -141,23 +128,5 @@ class LeaderboardRepository(
     companion object {
         private const val LIVE_REFRESH_MILLIS = 2_000L
         private const val MAX_FEED_ITEMS = 200
-
-        /**
-         * Symbols the top [topN] traders are most active in, among the most recent [window] feed
-         * items, ordered by activity.
-         */
-        fun hotSymbols(feed: List<FeedItem>, topN: Int, window: Int = 80): List<HotSymbol> =
-            feed.take(window)
-                .filter { it.rank <= topN && !it.isCurrentUser }
-                .groupBy { it.trade.symbol }
-                .map { (symbol, items) ->
-                    HotSymbol(
-                        symbol = symbol,
-                        buys = items.count { it.trade.side == TradeSide.BUY },
-                        sells = items.count { it.trade.side == TradeSide.SELL },
-                        traders = items.map { it.profile.id }.distinct().size,
-                    )
-                }
-                .sortedWith(compareByDescending<HotSymbol> { it.traders }.thenByDescending { it.trades })
     }
 }

@@ -168,11 +168,9 @@ private fun MarketList(
     modifier: Modifier = Modifier,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var sector by rememberSaveable { mutableStateOf<Sector?>(null) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     val filtered = quotes.values
-        .filter { sector == null || it.stock.sector == sector }
         .filter {
             query.isBlank() || it.symbol.contains(query.trim(), ignoreCase = true) ||
                 it.stock.name.contains(query.trim(), ignoreCase = true)
@@ -185,7 +183,7 @@ private fun MarketList(
         contentWindowInsets = ScreenInsets,
         topBar = {
             LargeFlexibleTopAppBar(
-                title = { Text("Markets") },
+                title = { Text("Trade") },
                 subtitle = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         LiveDot()
@@ -221,23 +219,6 @@ private fun MarketList(
                     ),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 )
-            }
-            item(key = "sectors") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    item {
-                        FilterChip(selected = sector == null, onClick = { sector = null }, label = { Text("All") })
-                    }
-                    items(Sector.entries) { s ->
-                        FilterChip(
-                            selected = sector == s,
-                            onClick = { sector = if (sector == s) null else s },
-                            label = { Text(s.label) },
-                        )
-                    }
-                }
             }
             if (filtered.isEmpty()) {
                 item(key = "empty") {
