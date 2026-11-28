@@ -65,10 +65,12 @@ import com.papertrading.util.formatMoney
 import com.papertrading.util.formatPercent
 import kotlinx.coroutines.launch
 
-private enum class ChartRange(val label: String, val points: Int) {
-    ONE_MINUTE("1m", 60),
-    FIVE_MINUTES("5m", 300),
-    TEN_MINUTES("10m", 600),
+private enum class ChartRange(val label: String) {
+    ONE_MINUTE("1m"),
+    FIVE_MINUTES("5m"),
+    TEN_MINUTES("10m"),
+    DAY("1D"),
+    MONTH("1M"),
 }
 
 @Composable
@@ -85,7 +87,9 @@ fun StockDetail(
     val market = AppTheme.marketColors
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var range by rememberSaveable { mutableStateOf(ChartRange.FIVE_MINUTES) }
+    val ranges = if (quote.isLive) listOf(ChartRange.DAY, ChartRange.MONTH) else listOf(ChartRange.ONE_MINUTE, ChartRange.FIVE_MINUTES, ChartRange.TEN_MINUTES)
+    var chosenRange by rememberSaveable { mutableStateOf(ranges[if (quote.isLive) 0 else 1]) }
+    val range = if (chosenRange in ranges) chosenRange else ranges.first()
     var scrubIndex by remember { mutableStateOf<Int?>(null) }
     var ticket by remember { mutableStateOf<TicketRequest?>(null) }
     LaunchedEffect(ticketRequest) {
@@ -104,9 +108,17 @@ fun StockDetail(
         lastPrice = quote.price
     }
 
-    val series = quote.history.takeLast(range.points)
+    val series = when (range) {
+        ChartRange.ONE_MINUTE -> quote.history.takeLast(60)
+        ChartRange.FIVE_MINUTES -> quote.history.takeLast(300)
+        ChartRange.TEN_MINUTES -> quote.history.takeLast(600)
+        ChartRange.DAY -> quote.history
+        ChartRange.MONTH -> (quote.dailyCloses.dropLast(1) + quote.price).takeLast(22)
+    }
     val shownPrice = scrubIndex?.let { series.getOrNull(it) } ?: quote.price
-    val rangeChange = if (series.isEmpty()) 0.0 else shownPrice / series.first() - 1
+    // "Today" for live data is measured against the previous close, like a brokerage app.
+    val reference = if (range == ChartRange.DAY) quote.open else series.firstOrNull() ?: quote.price
+    val rangeChange = if (reference == 0.0) 0.0 else shownPrice / reference - 1
     val position = account.position(quote.symbol)
     val unlocked = Progression.isUnlocked(quote.stock, Progression.power(account))
 
@@ -194,7 +206,12 @@ fun StockDetail(
                         ChangePill(rangeChange, large = true)
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            if (scrubIndex != null) "${series.size - 1 - scrubIndex!!}s ago" else "past ${range.label}",
+                            when {
+                                scrubIndex != null && !quote.isLive -> "${series.size - 1 - scrubIndex!!}s ago"
+                                range == ChartRange.DAY -> "today"
+                                range == ChartRange.MONTH -> "past month"
+                                else -> "past ${range.label}"
+                            },
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -204,17 +221,17 @@ fun StockDetail(
             item(key = "chart") {
                 LineChart(
                     values = series,
-                    color = market.forChange(quote.price - (series.firstOrNull() ?: quote.price)),
-                    baseline = series.firstOrNull(),
+                    color = market.forChange(quote.price - reference),
+                    baseline = reference,
                     onScrub = { scrubIndex = it },
                     modifier = Modifier.fillMaxWidth().height(240.dp),
                 )
             }
             item(key = "range") {
                 ConnectedToggleGroup(
-                    options = ChartRange.entries,
+                    options = ranges,
                     selected = range,
-                    onSelect = { range = it },
+                    onSelect = { chosenRange = it },
                     label = { it.label },
                     modifier = Modifier.fillMaxWidth(),
                     showCheck = false,

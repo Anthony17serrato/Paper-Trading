@@ -1,5 +1,7 @@
 package com.papertrading.data
 
+import com.papertrading.data.market.SymbolMatch
+import com.papertrading.data.market.SymbolSearch
 import com.papertrading.domain.Quote
 import com.papertrading.domain.Stock
 import kotlinx.coroutines.CoroutineScope
@@ -17,10 +19,27 @@ import kotlin.math.ln
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-/** Source of live quotes. Implement this against a real market-data API to go beyond simulation. */
+/** Where prices currently come from. */
+sealed interface MarketStatus {
+    /** Offline simulator (no market data connected). */
+    data object Simulated : MarketStatus
+    data object Connecting : MarketStatus
+    data class Live(val marketOpen: Boolean) : MarketStatus
+    data class Error(val message: String, val invalidCredentials: Boolean = false) : MarketStatus
+}
+
+/** Source of quotes: the offline simulator or a real market data feed. */
 interface MarketDataSource {
     val quotes: StateFlow<Map<String, Quote>>
+    val status: StateFlow<MarketStatus>
     fun start(scope: CoroutineScope)
+    fun stop() {}
+
+    /** Finds tradable symbols by ticker or company name. */
+    suspend fun search(query: String): List<SymbolMatch>
+
+    /** Adds a symbol found via [search] to the streamed market. */
+    fun track(symbol: String, name: String) {}
 }
 
 /**
@@ -39,8 +58,16 @@ class MarketSimulator(
     private val trends = HashMap<String, Double>()
     private val _quotes = MutableStateFlow(stocks.associate { it.symbol to seedQuote(it, seed) })
     override val quotes: StateFlow<Map<String, Quote>> = _quotes.asStateFlow()
+    override val status: StateFlow<MarketStatus> = MutableStateFlow(MarketStatus.Simulated)
 
     private var job: Job? = null
+
+    override fun stop() {
+        job?.cancel()
+    }
+
+    override suspend fun search(query: String): List<SymbolMatch> =
+        SymbolSearch.rank(query, _quotes.value.values.map { SymbolMatch(it.symbol, it.stock.name, tracked = true) })
 
     override fun start(scope: CoroutineScope) {
         if (job?.isActive == true) return

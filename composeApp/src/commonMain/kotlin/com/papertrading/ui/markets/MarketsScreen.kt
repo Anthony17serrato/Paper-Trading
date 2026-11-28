@@ -1,6 +1,19 @@
 package com.papertrading.ui.markets
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import com.papertrading.data.market.SymbolMatch
+import com.papertrading.data.MarketStatus
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -100,6 +113,7 @@ fun MarketsScreen(
             val detailSymbol = selectedSymbol ?: quotes.keys.firstOrNull()
             Row(Modifier.fillMaxSize()) {
                 MarketList(
+                    graph = graph,
                     account = account,
                     quotes = quotes,
                     selectedSymbol = detailSymbol,
@@ -125,6 +139,9 @@ fun MarketsScreen(
                                 onOpenTrader = onOpenTrader,
                             )
                         }
+                        if (quote == null && symbol != null) {
+                            LoadingStock(symbol, onBack = { onSelect(null) })
+                        }
                     }
                 }
             }
@@ -141,8 +158,10 @@ fun MarketsScreen(
                 label = "markets",
             ) { symbol ->
                 val quote = symbol?.let { quotes[it] }
-                if (quote == null) {
-                    MarketList(account = account, quotes = quotes, selectedSymbol = null, onSelect = onSelect, modifier = Modifier.fillMaxSize())
+                if (symbol == null) {
+                    MarketList(graph = graph, account = account, quotes = quotes, selectedSymbol = null, onSelect = onSelect, modifier = Modifier.fillMaxSize())
+                } else if (quote == null) {
+                    LoadingStock(symbol, onBack = { onSelect(null) })
                 } else {
                     StockDetail(
                         graph = graph,
@@ -161,6 +180,7 @@ fun MarketsScreen(
 
 @Composable
 private fun MarketList(
+    graph: AppGraph,
     account: Account,
     quotes: Map<String, Quote>,
     selectedSymbol: String?,
@@ -168,15 +188,27 @@ private fun MarketList(
     modifier: Modifier = Modifier,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<SymbolMatch>?>(null) }
+    val status by graph.market.status.collectAsState()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-
-    val filtered = quotes.values
-        .filter {
-            query.isBlank() || it.symbol.contains(query.trim(), ignoreCase = true) ||
-                it.stock.name.contains(query.trim(), ignoreCase = true)
-        }
-    val gainers = quotes.values.count { it.change >= 0 }
     val power = Progression.power(account)
+    val searching = query.isNotBlank()
+
+    LaunchedEffect(query) {
+        results = null
+        if (query.isNotBlank()) {
+            delay(250) // Debounce typing.
+            results = graph.market.search(query)
+        }
+    }
+
+    val gainers = quotes.values.count { it.change >= 0 }
+    val subtitle = when (val st = status) {
+        MarketStatus.Simulated -> "Simulated prices"
+        MarketStatus.Connecting -> "Connecting to live market data…"
+        is MarketStatus.Live -> if (st.marketOpen) "Live · $gainers of ${quotes.size} up today" else "Market closed · last prices"
+        is MarketStatus.Error -> st.message
+    }
 
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -186,9 +218,11 @@ private fun MarketList(
                 title = { Text("Trade") },
                 subtitle = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        LiveDot()
-                        Spacer(Modifier.width(6.dp))
-                        Text("Live · $gainers of ${quotes.size} up today")
+                        if (status is MarketStatus.Live || status == MarketStatus.Simulated) {
+                            LiveDot()
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 },
                 scrollBehavior = scrollBehavior,
@@ -203,7 +237,7 @@ private fun MarketList(
                 TextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Search symbols or companies") },
+                    placeholder = { Text("Search stocks, e.g. NVIDIA", maxLines = 1) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     trailingIcon = if (query.isNotEmpty()) {
                         { IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, contentDescription = "Clear") } }
@@ -220,25 +254,110 @@ private fun MarketList(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
-            if (filtered.isEmpty()) {
-                item(key = "empty") {
-                    Text(
-                        "No stocks match “$query”.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(24.dp),
+            if (searching) {
+                val found = results
+                when {
+                    found == null -> item(key = "searching") {
+                        Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center) { LoadingIndicator() }
+                    }
+                    found.isEmpty() -> item(key = "no-results") {
+                        Text(
+                            if (status == MarketStatus.Simulated) {
+                                "No match for “$query” in the simulated market. Connect live market data in Profile to search every US stock."
+                            } else {
+                                "No US stocks match “$query”."
+                            },
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(24.dp),
+                        )
+                    }
+                    else -> items(found, key = { "r-" + it.symbol }) { match ->
+                        val quote = quotes[match.symbol]
+                        if (quote != null) {
+                            QuoteRow(
+                                quote = quote,
+                                lockedUntil = Progression.unlockTier(quote.stock).takeIf { !Progression.isUnlocked(quote.stock, power) },
+                                selected = quote.symbol == selectedSymbol,
+                                onClick = { onSelect(quote.symbol) },
+                            )
+                        } else {
+                            SearchResultRow(match) {
+                                graph.market.track(match.symbol, match.name)
+                                onSelect(match.symbol)
+                            }
+                        }
+                    }
+                }
+            } else {
+                if (quotes.isEmpty()) {
+                    item(key = "loading") {
+                        Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            LoadingIndicator()
+                            Spacer(Modifier.height(12.dp))
+                            Text("Loading market data…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                items(quotes.values.toList(), key = { it.symbol }) { quote ->
+                    QuoteRow(
+                        quote = quote,
+                        lockedUntil = Progression.unlockTier(quote.stock).takeIf { !Progression.isUnlocked(quote.stock, power) },
+                        selected = quote.symbol == selectedSymbol,
+                        onClick = { onSelect(quote.symbol) },
+                        modifier = Modifier.animateItem(),
                     )
                 }
             }
-            items(filtered, key = { it.symbol }) { quote ->
-                QuoteRow(
-                    quote = quote,
-                    lockedUntil = Progression.unlockTier(quote.stock).takeIf { !Progression.isUnlocked(quote.stock, power) },
-                    selected = quote.symbol == selectedSymbol,
-                    onClick = { onSelect(quote.symbol) },
-                    modifier = Modifier.animateItem(),
-                )
-            }
+        }
+    }
+}
+
+/** A search hit that isn't in the market yet; tapping adds it and opens it. */
+@Composable
+private fun SearchResultRow(match: SymbolMatch, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TickerBadge(match.symbol, Sector.OTHER)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(match.symbol, style = MaterialTheme.typography.titleMedium)
+            Text(
+                match.name,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(Icons.Rounded.Add, contentDescription = "Add ${match.symbol}")
+    }
+}
+
+/** Shown while a newly added stock's data loads. */
+@Composable
+private fun LoadingStock(symbol: String, onBack: () -> Unit) {
+    Scaffold(
+        contentWindowInsets = ScreenInsets,
+        topBar = {
+            TopAppBar(
+                title = { Text(symbol) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") } },
+                windowInsets = ScreenInsets,
+            )
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            LoadingIndicator()
+            Spacer(Modifier.height(12.dp))
+            Text("Loading $symbol…", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -275,7 +394,14 @@ private fun QuoteRow(quote: Quote, lockedUntil: Tier?, selected: Boolean, onClic
         Column(Modifier.weight(1f)) {
             Text(quote.symbol, style = MaterialTheme.typography.titleMedium)
             Text(
-                if (lockedUntil != null) "Unlocks at ${lockedUntil.label}" else quote.stock.name,
+                buildAnnotatedString {
+                    append(quote.stock.name)
+                    if (lockedUntil != null) {
+                        withStyle(SpanStyle(color = lockedUntil.color(AppTheme.isDark), fontWeight = FontWeight.Bold)) {
+                            append(" · ${lockedUntil.label}")
+                        }
+                    }
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

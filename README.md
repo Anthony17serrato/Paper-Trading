@@ -13,16 +13,27 @@ windows.
 
 ## Features
 
-| Area | What you get |
-| --- | --- |
-| **Onboarding** | Pick a display name, handle, emoji avatar, expressive avatar shape, colour and risk appetite. Everyone starts with $10,000. |
-| **Portfolio** | Live equity with a scrubbable chart, all-time P&L, buying power, holdings with unrealised P&L, recent activity, and your league rank, tier and progress. |
-| **Live** | Every fill in the league as it happens, stamped with the trader's **rank and tier at that moment**. Filter to the top 3, top 10 or everyone. "Hot with the top 10" shows the symbols the leaders are crowding into and their buy/sell split. **Copy** opens the order ticket pre-filled with the same side at the same share of *your* portfolio. Each stock page also shows live league trades in that symbol. |
-| **Markets** | 20 simulated stocks across 6 sectors ticking every second. Search, sector filters, sparklines, a detail view with an interactive chart and range toggles, position and stats cards, and a bottom-sheet trade ticket (quick-size chips, exposure warnings). |
-| **League** | 30 rival traders plus you, ranked live. Rivals **trade continuously** against the live market in their own style, so ranks move as you watch. Podium for the top 3, sorting by score, return or lowest risk, and filters by risk profile. Each trader's page shows a rating dial, the reward/risk/consistency breakdown, a track record, current holdings, an equity curve and recent trades. |
-| **Profile** | Your score breakdown, **career** (every run with peak tier, rating and return), **start a new run**, a plain-English scoring explainer, the tier ladder with what each tier unlocks, theme, and Material You dynamic colour on Android 12+. |
+Three tabs that mirror the core loop: **how am I doing → trade → who's winning**.
 
-All state is persisted on-device as JSON (atomic writes).
+| Tab | What's there |
+| --- | --- |
+| **Home** | Your money (equity, chart, buying power), your rank with the trading power it unlocks and progress to the next unlock, and your holdings. Your avatar opens **Profile**. |
+| **Trade** | Search any US stock by name or ticker ("nvidia", "TSLA"), live prices, locked stocks marked with the tier that unlocks them. The stock page has a 1D/1M chart, your position, live league trades in that stock (with **Copy**), and a bottom-sheet order ticket. |
+| **League** | **Rankings** (podium, rank, tier, rating; "Humans only" filter) and **Live trades** (every fill stamped with the trader's rank; Top 10 filter; Copy) behind one toggle. Tap anyone for their score breakdown, holdings and recent trades. |
+| **Profile** | Score breakdown, career (every run; start a new run), live market data connection, theme, and a collapsible "How it works". |
+
+AI traders pre-seed the league and are always labelled **AI**.
+
+## Market data
+
+- **Live (recommended):** add a free [Alpaca](https://alpaca.markets) API key pair in **Profile → Live
+  market data**. The app streams real-time IEX prices for ~50 popular stocks and ETFs, loads the
+  latest session (1D chart) and two months of daily closes (1M chart, and the volatility that
+  decides which tier unlocks a stock). You can also add any listed US stock through search. Keys
+  are stored only on the device. For a public release, proxy the calls through a backend instead of
+  shipping user keys.
+- **Offline:** without keys, a simulator drives the same real companies from reference prices, and
+  the app labels prices as simulated.
 
 ## Game rules
 
@@ -80,10 +91,11 @@ Because reward is discounted by risk, steady and well-sized gains outrank lucky 
 composeApp/src
 ├── commonMain/kotlin/com/papertrading
 │   ├── domain/        Models, TradingEngine (pure order execution), ScoreEngine
-│   ├── data/          MarketSimulator (GBM + momentum), StockCatalog, CompetitorGenerator,
+│   ├── data/          market/ (Alpaca client, live source, hub, search), MarketSimulator,
+│   │                  StockCatalog, CompetitorGenerator, LeaguePolicy,
 │   │                  RivalTradingEngine (live rival trading), StateStore,
 │   │                  Trading/Leaderboard repositories (rankings + live ranked feed)
-│   ├── ui/            theme/ components/ onboarding/ portfolio/ markets/ live/ leaderboard/ profile/
+│   ├── ui/            theme/ components/ onboarding/ home/ markets/ live/ leaderboard/ game/ profile/
 │   ├── App.kt         Session gate + adaptive NavigationSuiteScaffold shell
 │   └── AppGraph.kt    Process-wide DI graph (survives Android config changes)
 ├── commonTest/        Trading, scoring, formatting, simulator and persistence tests

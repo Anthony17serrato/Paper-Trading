@@ -17,7 +17,17 @@ data class AppSettings(
     /** Use wallpaper-based colours where the platform supports it (Android 12+). */
     val dynamicColor: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-)
+    /** Alpaca market data keys. Stored only on this device. Empty = offline simulator. */
+    val alpacaKeyId: String = "",
+    val alpacaSecret: String = "",
+    /** Extra symbols the user added through search, streamed alongside the default market. */
+    val watchlist: List<WatchedSymbol> = emptyList(),
+) {
+    val hasMarketDataKeys: Boolean get() = alpacaKeyId.isNotBlank() && alpacaSecret.isNotBlank()
+}
+
+@Serializable
+data class WatchedSymbol(val symbol: String, val name: String)
 
 @Serializable
 data class PersistedState(

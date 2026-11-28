@@ -31,15 +31,22 @@ enum class Sector(val label: String) {
     FINANCE("Finance"),
     CONSUMER("Consumer"),
     INDUSTRIAL("Industrial"),
+    FUNDS("ETF"),
+    OTHER("Other"),
 }
 
 /** Live price for a [Stock] plus a rolling window of recent prices (oldest first). */
 data class Quote(
     val stock: Stock,
     val price: Double,
-    /** Reference price the session change is measured against. */
+    /** Reference price the change is measured against (previous close for live data). */
     val open: Double,
+    /** Recent intraday prices, oldest first. */
     val history: List<Double>,
+    /** Daily closes (oldest first), when the source provides them. */
+    val dailyCloses: List<Double> = emptyList(),
+    /** True when prices come from a real market data feed. */
+    val isLive: Boolean = false,
 ) {
     val symbol: String get() = stock.symbol
     val change: Double get() = price - open

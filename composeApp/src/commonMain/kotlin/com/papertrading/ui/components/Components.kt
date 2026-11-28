@@ -87,6 +87,8 @@ private fun Sector.hue(): Float = when (this) {
     Sector.FINANCE -> 150f
     Sector.CONSUMER -> 280f
     Sector.INDUSTRIAL -> 190f
+    Sector.FUNDS -> 100f
+    Sector.OTHER -> 0f
 }
 
 /** Rounded ticker monogram tinted by sector. */

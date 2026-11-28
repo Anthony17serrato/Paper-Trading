@@ -52,11 +52,13 @@ sealed interface SessionState {
 /** Owns the signed-in trader's account: profile, cash, positions, trade history and equity curve. */
 class TradingRepository(
     private val store: StateStore,
-    private val market: MarketDataSource,
+    /** Provider (not instance) because the market hub itself depends on this repository's settings. */
+    private val marketProvider: () -> MarketDataSource,
     private val scope: CoroutineScope,
     private val clock: () -> Long = ::nowMillis,
 ) {
     private val state = MutableStateFlow<PersistedState?>(null)
+    private val market: MarketDataSource get() = marketProvider()
 
     private val _tradeEvents = MutableSharedFlow<TradeEvent>(extraBufferCapacity = 16)
 

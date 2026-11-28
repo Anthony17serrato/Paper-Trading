@@ -50,37 +50,37 @@ class ProgressionTest {
         val unlockedAtBronze = StockCatalog.stocks.count { Progression.unlockTier(it) == Tier.BRONZE }
         assertTrue(unlockedAtBronze in 5 until StockCatalog.stocks.size)
         assertTrue(StockCatalog.stocks.all { Progression.unlockTier(it) <= Tier.PLATINUM })
-        // QNTM (65% vol) is locked for Bronze.
-        assertEquals(TradeRejection.LOCKED_SYMBOL, (account().buy("QNTM", 1, 100.0) as TradeResult.Rejected).reason)
-        assertIs<TradeResult.Filled>(account(Tier.PLATINUM).buy("QNTM", 1, 100.0))
+        // COIN (75% vol) is locked for Bronze.
+        assertEquals(TradeRejection.LOCKED_SYMBOL, (account().buy("COIN", 1, 100.0) as TradeResult.Rejected).reason)
+        assertIs<TradeResult.Filled>(account(Tier.PLATINUM).buy("COIN", 1, 100.0))
     }
 
     @Test
     fun bronzeCapsPositionSizeAndHasNoLeverage() {
         // 25% of $10K = $2,500 in a single name.
-        assertIs<TradeResult.Filled>(account().buy("SAGE", 25, 100.0))
-        assertEquals(TradeRejection.POSITION_TOO_LARGE, (account().buy("SAGE", 26, 100.0) as TradeResult.Rejected).reason)
-        assertEquals(25, Progression.maxBuyQuantity(account(), "SAGE", 100.0, mapOf("SAGE" to 100.0)))
+        assertIs<TradeResult.Filled>(account().buy("JNJ", 25, 100.0))
+        assertEquals(TradeRejection.POSITION_TOO_LARGE, (account().buy("JNJ", 26, 100.0) as TradeResult.Rejected).reason)
+        assertEquals(25, Progression.maxBuyQuantity(account(), "JNJ", 100.0, mapOf("JNJ" to 100.0)))
     }
 
     @Test
     fun higherTiersUnlockMarginBuyingPower() {
         // Diamond: 3x leverage, 100% max position -> can buy $10K in one name, then more elsewhere.
-        val first = assertIs<TradeResult.Filled>(account(Tier.DIAMOND).buy("SAGE", 100, 100.0)).account
-        val second = assertIs<TradeResult.Filled>(first.buy("MINT", 100, 100.0)).account
+        val first = assertIs<TradeResult.Filled>(account(Tier.DIAMOND).buy("JNJ", 100, 100.0)).account
+        val second = assertIs<TradeResult.Filled>(first.buy("KO", 100, 100.0)).account
         assertEquals(-10_000.0, second.cash, 1e-9) // Borrowed on margin.
-        val prices = mapOf("SAGE" to 100.0, "MINT" to 100.0)
+        val prices = mapOf("JNJ" to 100.0, "KO" to 100.0)
         assertEquals(10_000.0, Progression.buyingPower(second, prices), 1e-9)
-        assertEquals(TradeRejection.INSUFFICIENT_FUNDS, (second.buy("FERN", 101, 100.0) as TradeResult.Rejected).reason)
+        assertEquals(TradeRejection.INSUFFICIENT_FUNDS, (second.buy("WMT", 101, 100.0) as TradeResult.Rejected).reason)
     }
 
     @Test
     fun marginCallSellsLargestPositionsUntilWithinLimits() {
         // Gold (1.5x): $15K of stock on $10K equity, then prices fall 25%.
-        val acct = account(Tier.GOLD, cash = -5_000.0, positions = listOf(Position("SAGE", 100, 100.0), Position("MINT", 50, 100.0)))
-        val crashed = mapOf("SAGE" to 75.0, "MINT" to 75.0) // equity 6,250; exposure 11,250 > 1.5 * 6,250 * 1.15
+        val acct = account(Tier.GOLD, cash = -5_000.0, positions = listOf(Position("JNJ", 100, 100.0), Position("KO", 50, 100.0)))
+        val crashed = mapOf("JNJ" to 75.0, "KO" to 75.0) // equity 6,250; exposure 11,250 > 1.5 * 6,250 * 1.15
         val (after, sold) = Progression.marginCall(acct, crashed, 2, nextId = { "mc" })!!
-        assertEquals(listOf("SAGE"), sold.map { it.symbol })
+        assertEquals(listOf("JNJ"), sold.map { it.symbol })
         assertTrue(after.marketValue(crashed) <= after.equity(crashed) * 1.5)
         assertNull(Progression.marginCall(account(Tier.GOLD), crashed, 2) { "x" })
     }

@@ -1,6 +1,11 @@
 package com.papertrading.ui.profile
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import com.papertrading.data.MarketStatus
+import com.papertrading.data.AppSettings
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -134,6 +139,15 @@ fun ProfileScreen(graph: AppGraph, account: Account, onBack: () -> Unit) {
             }
             item(key = "career") {
                 CareerCard(account, currentRating = me?.score?.rating, currentEquity = me?.equity, onNewRun = { confirmReset = true })
+            }
+            item(key = "market-data") {
+                val status by graph.market.status.collectAsState()
+                MarketDataCard(
+                    settings = settings,
+                    status = status,
+                    onSave = { keyId, secret -> graph.trading.updateSettings { it.copy(alpacaKeyId = keyId.trim(), alpacaSecret = secret.trim()) } },
+                    onDisconnect = { graph.trading.updateSettings { it.copy(alpacaKeyId = "", alpacaSecret = "") } },
+                )
             }
             item(key = "how") { HowScoringWorksCard() }
             item(key = "settings") {
@@ -350,5 +364,66 @@ private fun RunRow(title: String, tier: Tier, totalReturn: Double, rating: Int?,
             color = market.forChange(totalReturn),
             fontWeight = FontWeight.Black,
         )
+    }
+}
+
+/** Connect real market data (Alpaca). Keys never leave the device except to call Alpaca. */
+@Composable
+private fun MarketDataCard(
+    settings: AppSettings,
+    status: MarketStatus,
+    onSave: (String, String) -> Unit,
+    onDisconnect: () -> Unit,
+) {
+    var keyId by remember(settings.alpacaKeyId) { mutableStateOf(settings.alpacaKeyId) }
+    var secret by remember(settings.alpacaSecret) { mutableStateOf(settings.alpacaSecret) }
+    val market = AppTheme.marketColors
+    val (statusText, statusColor) = when (status) {
+        MarketStatus.Simulated -> "Simulated prices" to MaterialTheme.colorScheme.onSurfaceVariant
+        MarketStatus.Connecting -> "Connecting…" to MaterialTheme.colorScheme.onSurfaceVariant
+        is MarketStatus.Live -> (if (status.marketOpen) "Live · market open" else "Live · market closed") to market.gain
+        is MarketStatus.Error -> status.message to MaterialTheme.colorScheme.error
+    }
+    SectionCard {
+        Text("Live market data", style = MaterialTheme.typography.titleLarge)
+        Text(statusText, style = MaterialTheme.typography.labelLarge, color = statusColor)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Use real-time US stock prices by adding a free Alpaca market data key (alpaca.markets → paper trading → API keys). " +
+                "Without one, the app runs a simulated market. Keys are stored only on this device.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = keyId,
+            onValueChange = { keyId = it },
+            label = { Text("API key ID") },
+            singleLine = true,
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = secret,
+            onValueChange = { secret = it },
+            label = { Text("Secret key") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = { onSave(keyId, secret) },
+                enabled = keyId.isNotBlank() && secret.isNotBlank() &&
+                    (keyId.trim() != settings.alpacaKeyId || secret.trim() != settings.alpacaSecret),
+                shapes = ButtonDefaults.shapes(),
+            ) { Text("Connect") }
+            if (settings.hasMarketDataKeys) {
+                TextButton(onClick = onDisconnect) { Text("Use simulated prices") }
+            }
+        }
     }
 }

@@ -8,6 +8,7 @@ import com.papertrading.data.RivalTradingEngine
 import com.papertrading.data.StateStore
 import com.papertrading.data.StockCatalog
 import com.papertrading.data.TradingRepository
+import com.papertrading.data.market.MarketDataHub
 import com.papertrading.util.nowMillis
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,8 +21,18 @@ import kotlinx.coroutines.SupervisorJob
 class AppGraph private constructor(storageDirectory: String) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val market: MarketDataSource = MarketSimulator(StockCatalog.stocks, seed = 2026L)
-    val trading = TradingRepository(StateStore(storageDirectory), market, scope)
+    private val simulator = MarketSimulator(StockCatalog.stocks, seed = 2026L)
+    val trading = TradingRepository(StateStore(storageDirectory), { market }, scope)
+
+    /** Live market data when Alpaca keys are set in Profile, otherwise the offline simulator. */
+    val market: MarketDataSource = MarketDataHub(
+        simulator = simulator,
+        settings = trading.settings,
+        scope = scope,
+        onWatch = { watched ->
+            trading.updateSettings { s -> if (s.watchlist.any { it.symbol == watched.symbol }) s else s.copy(watchlist = s.watchlist + watched) }
+        },
+    )
     private val rivals = RivalTradingEngine(CompetitorGenerator.generate(now = nowMillis()), market, seed = nowMillis())
     val leaderboard = LeaderboardRepository(rivals, trading, market, scope)
 
