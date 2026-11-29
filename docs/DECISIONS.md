@@ -169,3 +169,14 @@ cutting labels. The rules now:
   drops its sparklines.
 - **Buttons grow:** minimum heights, not fixed heights.
 
+### 19. Notifications are asked for in context, never on launch
+The owner flagged a bare permission prompt as an anti-pattern. The app no longer asks on launch.
+- **Onboarding:** after "Join the league", a step explains the one notification the app sends (the
+  Friday league result), with a preview of it, before the system prompt. "Not now" skips it. It
+  only appears when the system can still ask.
+- **Profile → Settings:** a "Weekly result notification" row shows the state. It offers "Turn on" (the
+  prompt) or "Settings" when the system will no longer prompt. Existing players get it here.
+- **Platforms:** `PlatformNotifications` (Android `AndroidNotifications`, iOS `IosNotifications`)
+  sits behind both. Android may prompt twice, then sends people to settings. iOS schedules its Friday
+  reminder only once allowed.
+

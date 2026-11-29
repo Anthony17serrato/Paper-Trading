@@ -110,7 +110,8 @@ and [`Progression`](composeApp/src/commonMain/kotlin/com/papertrading/domain/Pro
   It only counts once you've **closed 3 trades** in the week.
 - Every **Friday at 21:00 UTC** (after the US close) the **top 5 move up** and the **bottom 5 move
   down**. You can't be promoted without a score, and inactive players sink.
-- When the market closes on Friday you get a **notification** (Android: the actual result; iOS: a
+- When the market closes on Friday you get a **notification** (if you turned it on: onboarding
+  explains it before asking, and Profile → Settings changes it) (Android: the actual result; iOS: a
   reminder). The next time you open the app, from any entry point, a **full-screen weekly result**
   plays: the badge morphs into your new league, your rank counts down to your finish, the group
   ladder shows the zones, and confetti marks a promotion. Missed weeks are settled as inactive.

@@ -1,5 +1,15 @@
 package com.papertrading.ui.onboarding
 
+import com.papertrading.PlatformBackHandler
+import com.papertrading.NotificationAccess
+import com.papertrading.LocalPlatformNotifications
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.ui.unit.em
 import com.papertrading.ui.components.fitting
 import androidx.compose.foundation.layout.heightIn
@@ -96,144 +106,178 @@ fun OnboardingScreen(takenHandles: Set<String>, onCreate: CreateProfile) {
     }
     val canSubmit = name.trim().length in 2..24 && effectiveHandle.isNotEmpty() && handleError == null
 
-    val submit = {
-        if (canSubmit) onCreate.create(name, effectiveHandle, avatar, bio, appetite)
-    }
-
-    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        val wide = maxWidth >= 840.dp
-        val form: @Composable (Modifier) -> Unit = { modifier ->
-            Column(
-                modifier.verticalScroll(rememberScrollState()).imePadding().padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                if (!wide) Hero(avatar, Modifier.fillMaxWidth().heightIn(min = 300.dp))
-
-                Text("Create your trader profile", style = MaterialTheme.typography.headlineMedium)
-
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it.take(24) },
-                    label = { Text("Display name") },
-                    singleLine = true,
-                    isError = nameError,
-                    supportingText = if (nameError) ({ Text("2–24 characters") }) else null,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = effectiveHandle,
-                    onValueChange = {
-                        handleEdited = true
-                        handle = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' }.take(20)
-                    },
-                    label = { Text("Handle") },
-                    prefix = { Text("@") },
-                    singleLine = true,
-                    isError = handleError != null,
-                    supportingText = if (handleError != null) ({ Text(handleError) }) else null,
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = bio,
-                    onValueChange = { bio = it.take(80) },
-                    label = { Text("Trading motto (optional)") },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.large,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Label("Avatar")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-                    itemsIndexed(Emojis) { index, emoji ->
-                        val selected = index == emojiIndex
-                        Box(
-                            Modifier
-                                .size(52.dp)
-                                .clip(CircleShape)
-                                .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .clickable { emojiIndex = index },
-                            contentAlignment = Alignment.Center,
-                        ) { Text(emoji, fontSize = 24.sp) }
-                    }
-                }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-                    itemsIndexed(AppShapes.avatarShapes) { index, polygon ->
-                        val selected = index == shapeIndex
-                        val shape = rememberPolygonShape(polygon)
-                        Box(
-                            Modifier
-                                .size(48.dp)
-                                .clip(shape)
-                                .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
-                                .clickable { shapeIndex = index },
-                        )
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Hues.forEach { h ->
-                        val selected = h == hue
-                        Box(
-                            Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(avatarColor(h))
-                                .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
-                                .clickable { hue = h },
-                        )
-                    }
-                }
-
-                Label("Risk appetite")
-                ConnectedToggleGroup(
-                    options = RiskAppetite.entries,
-                    selected = appetite,
-                    onSelect = { appetite = it },
-                    label = { it.label },
-                    modifier = Modifier.fillMaxWidth(),
-                    showCheck = false,
-                    // "Conservative" / "Aggressive" can't sit three across at large text sizes.
-                    stackWhenLargeText = true,
-                )
-
-                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            "Everyone starts with ${Progression.STARTING_BALANCE.formatMoney(0)}",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            "Every US stock is yours to trade. Rank up with good, well-sized trades to unlock more " +
-                                "buying power and bigger positions. Don't like where a run is heading? Start a new one anytime.",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-
-                Button(
-                    onClick = submit,
-                    enabled = canSubmit,
-                    shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                ) {
-                    Text("Join the league", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.size(8.dp))
-                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(22.dp))
-                }
+    // After the form, explain the Friday notification before the system prompt (only if it can still be asked).
+    val notifications = LocalPlatformNotifications.current
+    val scope = rememberCoroutineScope()
+    var explainNotifications by rememberSaveable { mutableStateOf(false) }
+    val create = { onCreate.create(name, effectiveHandle, avatar, bio, appetite) }
+    val submit: () -> Unit = {
+        if (canSubmit) {
+            if (notifications == null) {
+                create()
+            } else {
+                scope.launch { if (notifications.access() == NotificationAccess.NOT_ASKED) explainNotifications = true else create() }
             }
         }
+    }
+    PlatformBackHandler(enabled = explainNotifications) { explainNotifications = false }
 
-        if (wide) {
-            Row(Modifier.fillMaxSize()) {
-                Hero(avatar, Modifier.weight(1f).fillMaxHeight().padding(24.dp))
-                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
-                    form(Modifier.widthIn(max = 560.dp))
+    val motion = MaterialTheme.motionScheme
+    AnimatedContent(
+        targetState = explainNotifications,
+        transitionSpec = {
+            (fadeIn(motion.defaultEffectsSpec()) + slideInHorizontally(motion.defaultSpatialSpec()) { if (targetState) it / 4 else -it / 4 }) togetherWith
+                fadeOut(motion.fastEffectsSpec())
+        },
+        label = "onboarding-step",
+    ) { explaining ->
+        if (explaining) {
+            NotificationsStep(
+                onEnable = {
+                    scope.launch {
+                        notifications?.request()
+                        create()
+                    }
+                },
+                onSkip = create,
+            )
+        } else {
+            BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                val wide = maxWidth >= 840.dp
+                val form: @Composable (Modifier) -> Unit = { modifier ->
+                    Column(
+                        modifier.verticalScroll(rememberScrollState()).imePadding().padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        if (!wide) Hero(avatar, Modifier.fillMaxWidth().heightIn(min = 300.dp))
+
+                        Text("Create your trader profile", style = MaterialTheme.typography.headlineMedium)
+
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it.take(24) },
+                            label = { Text("Display name") },
+                            singleLine = true,
+                            isError = nameError,
+                            supportingText = if (nameError) ({ Text("2–24 characters") }) else null,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                            shape = MaterialTheme.shapes.large,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = effectiveHandle,
+                            onValueChange = {
+                                handleEdited = true
+                                handle = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' }.take(20)
+                            },
+                            label = { Text("Handle") },
+                            prefix = { Text("@") },
+                            singleLine = true,
+                            isError = handleError != null,
+                            supportingText = if (handleError != null) ({ Text(handleError) }) else null,
+                            shape = MaterialTheme.shapes.large,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = bio,
+                            onValueChange = { bio = it.take(80) },
+                            label = { Text("Trading motto (optional)") },
+                            singleLine = true,
+                            shape = MaterialTheme.shapes.large,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        Label("Avatar")
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                            itemsIndexed(Emojis) { index, emoji ->
+                                val selected = index == emojiIndex
+                                Box(
+                                    Modifier
+                                        .size(52.dp)
+                                        .clip(CircleShape)
+                                        .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
+                                        .clickable { emojiIndex = index },
+                                    contentAlignment = Alignment.Center,
+                                ) { Text(emoji, fontSize = 24.sp) }
+                            }
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                            itemsIndexed(AppShapes.avatarShapes) { index, polygon ->
+                                val selected = index == shapeIndex
+                                val shape = rememberPolygonShape(polygon)
+                                Box(
+                                    Modifier
+                                        .size(48.dp)
+                                        .clip(shape)
+                                        .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
+                                        .clickable { shapeIndex = index },
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Hues.forEach { h ->
+                                val selected = h == hue
+                                Box(
+                                    Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(avatarColor(h))
+                                        .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
+                                        .clickable { hue = h },
+                                )
+                            }
+                        }
+
+                        Label("Risk appetite")
+                        ConnectedToggleGroup(
+                            options = RiskAppetite.entries,
+                            selected = appetite,
+                            onSelect = { appetite = it },
+                            label = { it.label },
+                            modifier = Modifier.fillMaxWidth(),
+                            showCheck = false,
+                            // "Conservative" / "Aggressive" can't sit three across at large text sizes.
+                            stackWhenLargeText = true,
+                        )
+
+                        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "Everyone starts with ${Progression.STARTING_BALANCE.formatMoney(0)}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Text(
+                                    "Every US stock is yours to trade. Rank up with good, well-sized trades to unlock more " +
+                                        "buying power and bigger positions. Don't like where a run is heading? Start a new one anytime.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = submit,
+                            enabled = canSubmit,
+                            shapes = ButtonDefaults.shapes(),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        ) {
+                            Text("Join the league", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.size(8.dp))
+                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(22.dp))
+                        }
+                    }
+                }
+
+                if (wide) {
+                    Row(Modifier.fillMaxSize()) {
+                        Hero(avatar, Modifier.weight(1f).fillMaxHeight().padding(24.dp))
+                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                            form(Modifier.widthIn(max = 560.dp))
+                        }
+                    }
+                } else {
+                    form(Modifier.fillMaxWidth())
                 }
             }
-        } else {
-            form(Modifier.fillMaxWidth())
         }
     }
 }

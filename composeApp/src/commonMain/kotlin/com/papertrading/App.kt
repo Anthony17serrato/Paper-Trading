@@ -55,26 +55,28 @@ import com.papertrading.ui.profile.ProfileScreen
 import com.papertrading.ui.theme.PaperTradingTheme
 
 @Composable
-fun App(graph: AppGraph, debug: PlatformDebug? = null) {
+fun App(graph: AppGraph, debug: PlatformDebug? = null, notifications: PlatformNotifications? = null) {
     val settings by graph.trading.settings.collectAsState()
     val session by graph.trading.session.collectAsState()
 
     PaperTradingTheme(themeMode = settings.themeMode, dynamicColor = settings.dynamicColor) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            AnimatedContent(
-                targetState = session::class,
-                transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.96f)) togetherWith fadeOut() },
-                label = "session",
-            ) { kind ->
-                when (kind) {
-                    SessionState.Loading::class -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        LoadingIndicator()
+        CompositionLocalProvider(LocalPlatformNotifications provides notifications) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                AnimatedContent(
+                    targetState = session::class,
+                    transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.96f)) togetherWith fadeOut() },
+                    label = "session",
+                ) { kind ->
+                    when (kind) {
+                        SessionState.Loading::class -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            LoadingIndicator()
+                        }
+                        SessionState.Onboarding::class -> OnboardingScreen(
+                            takenHandles = graph.leaderboard.entries.value.map { it.profile.handle }.toSet(),
+                            onCreate = graph.trading::createProfile,
+                        )
+                        else -> (session as? SessionState.Active)?.account?.let { MainScaffold(graph, it, debug) }
                     }
-                    SessionState.Onboarding::class -> OnboardingScreen(
-                        takenHandles = graph.leaderboard.entries.value.map { it.profile.handle }.toSet(),
-                        onCreate = graph.trading::createProfile,
-                    )
-                    else -> (session as? SessionState.Active)?.account?.let { MainScaffold(graph, it, debug) }
                 }
             }
         }

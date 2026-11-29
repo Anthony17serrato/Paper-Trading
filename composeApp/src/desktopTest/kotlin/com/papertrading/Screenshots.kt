@@ -19,6 +19,7 @@ import com.papertrading.domain.Tier
 import com.papertrading.domain.TradeSide
 import com.papertrading.ui.game.WeeklyResultScreen
 import com.papertrading.ui.debug.PlatformDebug
+import com.papertrading.ui.onboarding.NotificationsStep
 import com.papertrading.ui.debug.DebugActions
 import com.papertrading.ui.debug.DebugMenuCard
 import androidx.compose.foundation.layout.padding
@@ -125,6 +126,12 @@ class Screenshots {
             scene.save(name, scene.frames(0, 3200))
             scene.close()
         }
+        // Onboarding's notification explainer (shown before the system prompt).
+        val notificationsScene = ImageComposeScene(w, h, Density(density)) {
+            PaperTradingTheme { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) { NotificationsStep(onEnable = {}, onSkip = {}) } }
+        }
+        notificationsScene.save("onboarding-notifications", notificationsScene.frames(0, 1200))
+        notificationsScene.close()
         // Debug menu card (Profile, debug builds), rendered on its own.
         val debugScene = ImageComposeScene(w, (380 * density).toInt(), Density(density)) {
             PaperTradingTheme {

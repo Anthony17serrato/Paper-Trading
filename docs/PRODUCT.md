@@ -50,6 +50,8 @@ Material 3 Expressive UI.
     expressive **full-screen result** on the next app entry, whatever the entry point.
 14. **No stocks locked by league.** Every stock is tradable from Bronze; leagues unlock only
     buying power and position size.
+15. **Explain before asking for notifications:** an onboarding step (and a Profile setting) says
+    the only notification is the Friday result, before any system prompt.
 
 ## Game rules (summary)
 

@@ -1,5 +1,13 @@
 package com.papertrading.ui.profile
 
+import androidx.compose.material.icons.rounded.NotificationsActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.produceState
+import com.papertrading.PlatformNotifications
+import com.papertrading.NotificationAccess
+import com.papertrading.LocalPlatformNotifications
 import androidx.compose.ui.unit.em
 import com.papertrading.ui.components.fitting
 import androidx.compose.ui.text.style.TextOverflow
@@ -202,6 +210,10 @@ fun ProfileScreen(graph: AppGraph, account: Account, onBack: () -> Unit) {
                                 onCheckedChange = { enabled -> graph.trading.updateSettings { it.copy(dynamicColor = enabled) } },
                             )
                         }
+                    }
+                    LocalPlatformNotifications.current?.let { notifications ->
+                        Spacer(Modifier.height(12.dp))
+                        NotificationsSetting(notifications)
                     }
                     Spacer(Modifier.height(12.dp))
                     TextButton(
@@ -478,6 +490,40 @@ private fun LeagueHistoryCard(account: Account) {
                 }
                 Text(label, style = MaterialTheme.typography.labelLarge, color = color, fontWeight = FontWeight.Bold)
             }
+        }
+    }
+}
+
+/** The Friday result notification: its purpose, its state, and the one action that changes it. */
+@Composable
+private fun NotificationsSetting(notifications: PlatformNotifications) {
+    val scope = rememberCoroutineScope()
+    // Re-checked while visible, so it reflects changes made in the system settings.
+    val access by produceState<NotificationAccess?>(null, notifications) {
+        while (true) {
+            value = notifications.access()
+            delay(2_000)
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Weekly result notification", style = MaterialTheme.typography.titleSmall)
+            Text(
+                when (access) {
+                    NotificationAccess.GRANTED -> "On. One notification every Friday after the close."
+                    NotificationAccess.DENIED -> "Off. Turn it on in your phone's settings."
+                    else -> "Get your league result every Friday after the close."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        when (access) {
+            NotificationAccess.NOT_ASKED -> FilledTonalButton(onClick = { scope.launch { notifications.request() } }) { Text("Turn on") }
+            NotificationAccess.DENIED -> FilledTonalButton(onClick = notifications::openSettings) { Text("Settings") }
+            NotificationAccess.GRANTED -> Icon(Icons.Rounded.NotificationsActive, contentDescription = "On", tint = MaterialTheme.colorScheme.primary)
+            null -> Unit
         }
     }
 }
