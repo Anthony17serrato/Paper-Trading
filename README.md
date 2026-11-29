@@ -108,8 +108,8 @@ and [`Progression`](composeApp/src/commonMain/kotlin/com/papertrading/domain/Pro
 - You compete in a **group of 30** in your league: real players in that league this week, with AI
   filling the empty seats.
 - Groups are ranked by **weekly score**: this week's trades, scored with the risk-adjusted formula.
-  It only counts once you've **sold 3 positions** in the week (a trade is scored when it's closed:
-  buys alone don't count, because their outcome isn't known yet).
+  Positions you still hold count too, valued at the current price (as if sold now), so scores
+  move with the market. It counts once you **hold or have sold 3 positions** in the week.
 - Every **Friday at 21:00 UTC** (after the US close) the **top 5 move up** and the **bottom 5 move
   down**. You can't be promoted without a score, and inactive players sink.
 - When the market closes on Friday you get a **notification** (if you turned it on: onboarding

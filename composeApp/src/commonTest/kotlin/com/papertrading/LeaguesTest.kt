@@ -121,9 +121,32 @@ class LeaguesTest {
     }
 
     @Test
-    fun scoreRequirementSaysSellNotTrade() {
-        assertEquals("Sell 3 more positions this week to score", com.papertrading.domain.WeeklyScoreCopy.sellsNeeded(0))
-        assertEquals("Sell 1 more position this week to score", com.papertrading.domain.WeeklyScoreCopy.sellsNeeded(2))
-        assertEquals("0/3 sells to score", com.papertrading.domain.WeeklyScoreCopy.progress(0))
+    fun scoreRequirementCountsHeldAndSoldPositions() {
+        assertEquals("Hold or sell 3 more positions this week to score", com.papertrading.domain.WeeklyScoreCopy.sellsNeeded(0))
+        assertEquals("Hold or sell 1 more position this week to score", com.papertrading.domain.WeeklyScoreCopy.sellsNeeded(2))
+        assertEquals("0/3 positions to score", com.papertrading.domain.WeeklyScoreCopy.progress(0))
+    }
+
+    @Test
+    fun heldPositionsCountAndMoveTheWeeklyScore() {
+        val week = LeagueCalendar.weekOf(1_795_813_200_000L) - 1
+        val t = LeagueCalendar.start(week) + 3_600_000
+        // Four buys, nothing sold yet.
+        val buys = listOf("AAA", "BBB", "CCC", "DDD").mapIndexed { i, s ->
+            Trade("b$i", s, TradeSide.BUY, 10, 100.0, t + i * 60_000, portfolioValue = 10_000.0)
+        }
+        val account = com.papertrading.domain.Account(
+            profile = com.papertrading.domain.TraderProfile("u", "U", "u", com.papertrading.domain.Avatar("🦊", 0, 0f), createdAt = 0),
+            startingBalance = 10_000.0, cash = 6_000.0, trades = buys,
+            positions = buys.map { com.papertrading.domain.Position(it.symbol, 10, 100.0) },
+            leagueWeek = week, weekStartEquity = 10_000.0,
+        )
+        val now = t + 3_600_000
+        val up = WeeklyScoring.forAccount(account, week, buys.associate { it.symbol to 110.0 }, now)
+        val down = WeeklyScoring.forAccount(account, week, buys.associate { it.symbol to 90.0 }, now)
+        assertTrue(up.eligible, "4 held positions count toward the minimum")
+        assertEquals(4, up.closedTrades)
+        assertTrue(up.points > down.points, "gains on held positions raise the score: up=${up.points} down=${down.points}")
+        assertTrue(account.trades.none { it.side == TradeSide.SELL }, "nothing is actually sold")
     }
 }

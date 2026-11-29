@@ -37,19 +37,18 @@ data class LeagueResult(
 
 /** Shared wording for a finished week (notification and result screen). */
 /**
- * How the weekly-score requirement is worded everywhere. Only closed trades (sells) count: a buy
- * opens a position, and the score needs its outcome. "Trades" alone read as buys too, so the copy
- * says "sell".
+ * How the weekly-score requirement is worded everywhere. Sells and open positions (valued at the
+ * current price) both count; buying more of a stock you hold is still one position.
  */
 object WeeklyScoreCopy {
-    /** e.g. "Sell 2 more positions this week to score". */
+    /** e.g. "Hold or sell 2 more positions this week to score". */
     fun sellsNeeded(closedTrades: Int): String {
         val left = (LeagueRules.MIN_WEEKLY_TRADES - closedTrades).coerceAtLeast(0)
-        return "Sell $left more ${if (left == 1) "position" else "positions"} this week to score"
+        return "Hold or sell $left more ${if (left == 1) "position" else "positions"} this week to score"
     }
 
-    /** e.g. "1/3 sells to score". */
-    fun progress(closedTrades: Int): String = "$closedTrades/${LeagueRules.MIN_WEEKLY_TRADES} sells to score"
+    /** e.g. "1/3 positions to score". */
+    fun progress(closedTrades: Int): String = "$closedTrades/${LeagueRules.MIN_WEEKLY_TRADES} positions to score"
 }
 
 object WeeklyResultCopy {
@@ -69,7 +68,7 @@ object WeeklyResultCopy {
         if (result.weeklyScore > 0) {
             "You finished #${result.rank} of ${result.groupSize} with ${result.weeklyScore} points."
         } else {
-            "You didn't sell ${LeagueRules.MIN_WEEKLY_TRADES} positions, so you weren't scored."
+            "You didn't hold or sell ${LeagueRules.MIN_WEEKLY_TRADES} positions, so you weren't scored."
         }
 }
 
@@ -112,7 +111,7 @@ data class WeeklyScore(
 
 object WeeklyScoring {
     /**
-     * Scores [trades] made in a week, with [equityCurve] sampled during the week starting from
+     * Scores [trades] made in a week (sells, plus open positions marked to market by [forAccount]), with [equityCurve] sampled during the week starting from
      * [startEquity]. Uses the same risk-adjusted formula as the rating, fully weighted once the
      * week has enough closed trades.
      */
@@ -136,7 +135,9 @@ object WeeklyScoring {
             ?: account.startingBalance
         val points = account.equityHistory.filter { it.timestamp in start until end }.map { it.equity }
         val current = if (now < LeagueCalendar.end(week)) listOf(account.equity(prices)) else emptyList()
-        return score(trades, points + current, startEquity)
+        // Open positions count too, marked at [prices] (the close, when settling the week).
+        val scored = ScoreEngine.withOpenPositions(trades, account.positions, prices, end - 1, account.equity(prices))
+        return score(scored, points + current, startEquity)
     }
 }
 

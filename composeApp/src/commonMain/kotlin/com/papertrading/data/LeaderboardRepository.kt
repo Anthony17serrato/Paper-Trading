@@ -350,7 +350,12 @@ class LeaderboardRepository(
         return LeaderboardEntry(
             rank = 0,
             profile = account.profile,
-            score = ScoreEngine.score(account.trades, curve, account.startingBalance),
+            // Open positions count at today's prices, so ratings move with the market, not only on sells.
+            score = ScoreEngine.score(
+                ScoreEngine.withOpenPositions(account.trades, account.positions, prices, now, equity),
+                curve,
+                account.startingBalance,
+            ),
             league = league,
             weekly = WeeklyScoring.forAccount(account, week, prices, now),
             equity = equity,

@@ -94,6 +94,33 @@ object ScoreEngine {
     /** Rating every new trader starts from. */
     const val BASELINE_RATING = 350
 
+    /**
+     * [trades] plus every open position as if sold at [prices] now: a scored-only sell (never
+     * recorded) carrying the gain or loss since purchase. Held positions then count like closed
+     * trades, so scores move with prices instead of only when you sell. Positions without a price
+     * are valued at cost.
+     */
+    fun withOpenPositions(
+        trades: List<Trade>,
+        positions: List<Position>,
+        prices: Map<String, Double>,
+        timestamp: Long,
+        portfolioValue: Double,
+    ): List<Trade> = trades + positions.map { p ->
+        val price = prices[p.symbol] ?: p.averageCost
+        Trade(
+            id = "open-${p.symbol}",
+            symbol = p.symbol,
+            side = TradeSide.SELL,
+            quantity = p.quantity,
+            price = price,
+            timestamp = timestamp,
+            realizedPnl = (price - p.averageCost) * p.quantity,
+            costBasis = p.costBasis,
+            portfolioValue = portfolioValue,
+        )
+    }
+
     fun score(
         trades: List<Trade>,
         equityCurve: List<Double>,
