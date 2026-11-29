@@ -159,6 +159,13 @@ def main():
     parser.add_argument("--state-url", help="Previous run's state/ai.json (URL or path)")
     parser.add_argument("--symbols", help="Optional file with one symbol per line (defaults to Alpaca's asset list)")
     args = parser.parse_args()
+    if not os.environ.get("ALPACA_KEY_ID") or not os.environ.get("ALPACA_SECRET"):
+        # Not set up yet: skip quietly instead of failing every scheduled run.
+        print("ALPACA_KEY_ID / ALPACA_SECRET are not configured; nothing published (see tools/feed/README.md)")
+        if os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                output.write("published=false\n")
+        return
     client = Alpaca(os.environ["ALPACA_KEY_ID"], os.environ["ALPACA_SECRET"])
     symbols = None
     if args.symbols and Path(args.symbols).exists():
