@@ -1,5 +1,10 @@
 package com.papertrading.ui.home
 
+import androidx.compose.foundation.layout.FlowRow
+import com.papertrading.ui.components.isLargeText
+import com.papertrading.ui.components.fitting
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -85,7 +90,14 @@ fun HomeScreen(
         contentWindowInsets = ScreenInsets,
         topBar = {
             LargeFlexibleTopAppBar(
-                title = { Text("Hi, ${account.profile.displayName.substringBefore(' ')}") },
+                title = {
+                    Text(
+                        "Hi, ${account.profile.displayName.substringBefore(' ')}",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        autoSize = fitting(LocalTextStyle.current, minScale = 0.6f),
+                    )
+                },
                 subtitle = { Text("Run #${account.runNumber}") },
                 actions = {
                     IconButton(onClick = onOpenProfile, modifier = Modifier.padding(end = 8.dp)) {
@@ -140,9 +152,13 @@ private fun MoneyCard(account: Account, equity: Double, buyingPower: Double) {
     SectionCard(color = MaterialTheme.colorScheme.primaryContainer, padding = 24.dp) {
         RollingText(shown.formatMoney(), style = MaterialTheme.typography.displayMedium, color = onContainer)
         Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // Wraps "−$8.73 this run" under the pill when there isn't room beside it.
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             ChangePill(change, large = true)
-            Spacer(Modifier.width(10.dp))
             Text(
                 "${(shown - account.startingBalance).formatMoney(showSign = true)} this run",
                 style = MaterialTheme.typography.titleSmall,
@@ -174,6 +190,8 @@ private fun RankCard(account: Account, group: LeagueGroup?, onClick: () -> Unit)
     val power = Progression.power(account)
     val me = group?.me
     val now by rememberNow()
+    // At large text sizes the countdown moves under the rank instead of squeezing the league name.
+    val stackCountdown = isLargeText()
     SectionCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TierBadge(league, size = 56.dp)
@@ -184,8 +202,15 @@ private fun RankCard(account: Account, group: LeagueGroup?, onClick: () -> Unit)
                     if (me != null) "#${me.rank} of ${group.size}" else "Placing you…",
                     style = MaterialTheme.typography.headlineMedium,
                 )
+                if (group != null && stackCountdown) {
+                    Text(
+                        "${formatCountdown(group.endsAt - now)} left",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            if (group != null) {
+            if (group != null && !stackCountdown) {
                 Column(horizontalAlignment = Alignment.End) {
                     Text(formatCountdown(group.endsAt - now), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text("left", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

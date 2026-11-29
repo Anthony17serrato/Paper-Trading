@@ -1,5 +1,14 @@
 package com.papertrading.ui.components
 
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.ui.draw.alpha
@@ -103,11 +112,15 @@ fun TickerBadge(symbol: String, sector: Sector, modifier: Modifier = Modifier, s
             .background(Color.hsl(hue, 0.5f, if (dark) 0.28f else 0.88f)),
         contentAlignment = Alignment.Center,
     ) {
+        val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black, letterSpacing = 0.sp, fontSize = (size.value * 0.26f).sp)
         Text(
             symbol.take(4),
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black, letterSpacing = 0.sp),
+            style = style,
             color = Color.hsl(hue, 0.6f, if (dark) 0.85f else 0.25f),
-            fontSize = (size.value * 0.26f).sp,
+            maxLines = 1,
+            softWrap = false,
+            autoSize = fitting(style, minScale = 0.4f),
+            modifier = Modifier.padding(horizontal = size * 0.06f),
         )
     }
 }
@@ -136,6 +149,8 @@ fun ChangePill(change: Double, modifier: Modifier = Modifier, large: Boolean = f
                 change.formatPercent(showSign = false),
                 style = if (large) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }
@@ -254,15 +269,25 @@ fun RatingDial(score: RiskRewardScore, modifier: Modifier = Modifier, size: Dp =
 fun StatTile(label: String, value: String, modifier: Modifier = Modifier, valueColor: Color = Color.Unspecified) {
     Surface(modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            // Labels may take two lines at large text sizes rather than truncating to "Week…".
             Text(
                 label,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                autoSize = fitting(MaterialTheme.typography.labelMedium, minScale = 0.8f),
             )
             Spacer(Modifier.height(2.dp))
-            Text(value, style = MaterialTheme.typography.titleMedium, color = valueColor, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(
+                value,
+                style = MaterialTheme.typography.titleMedium,
+                color = valueColor,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                autoSize = fitting(MaterialTheme.typography.titleMedium, minScale = 0.6f),
+            )
         }
     }
 }
@@ -272,16 +297,52 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, valueC
 fun RollingText(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified, increasing: Boolean = true) {
     AnimatedContent(
         targetState = text,
-        modifier = modifier,
+        // Clip so the outgoing value slides out of view instead of overlapping the new one.
+        modifier = modifier.clipToBounds(),
         transitionSpec = {
             val direction = if (increasing) 1 else -1
             (slideInVertically { it / 2 * direction } + fadeIn()) togetherWith (slideOutVertically { -it / 2 * direction } + fadeOut())
         },
         label = "rolling",
     ) { value ->
-        Text(value, style = style, color = color, maxLines = 1)
+        // Large balances and prices shrink to fit instead of being clipped at big text sizes.
+        Text(value, style = style, color = color, maxLines = 1, softWrap = false, autoSize = fitting(style))
     }
 }
+
+/**
+ * Auto-size that keeps [style]'s size when it fits and shrinks it (down to [minScale]) when it
+ * doesn't, so big numbers and single words never clip or break mid-word at large font scales.
+ */
+fun fitting(style: TextStyle, minScale: Float = 0.5f): TextAutoSize =
+    WordSafeAutoSize(min = style.fontSize * minScale, max = style.fontSize)
+
+/**
+ * Picks the largest size from [max] down to [min] at which the text neither overflows nor breaks
+ * inside a word. Compose's own step-based auto-size accepts "Alexan/dria" as a fit when two lines
+ * are allowed; this one keeps shrinking until every line ends at a word boundary.
+ */
+private data class WordSafeAutoSize(val min: TextUnit, val max: TextUnit) : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        var size = max.value
+        while (size > min.value) {
+            val layout = performLayout(constraints, text, size.sp)
+            if (!layout.hasVisualOverflow && layout.breaksBetweenWords(text.text)) return size.sp
+            size -= 1f
+        }
+        return min
+    }
+}
+
+private fun TextLayoutResult.breaksBetweenWords(text: String): Boolean = (0 until lineCount - 1).all { line ->
+    val end = getLineEnd(line)
+    end >= text.length || text[end - 1].isWhitespace() || text[end].isWhitespace() || text[end - 1] in "-/·"
+}
+
+/** True when the user's font scale is large enough that side-by-side layouts should stack. */
+@Composable
+@ReadOnlyComposable
+fun isLargeText(): Boolean = LocalDensity.current.fontScale >= 1.3f
 
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, action: @Composable (() -> Unit)? = null) {

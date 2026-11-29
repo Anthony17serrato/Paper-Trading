@@ -155,3 +155,16 @@ volatility also blocked the names new players most want to trade and made Copy l
 now unlock only **buying power (margin) and max position size**, which already cap risk. This
 supersedes the stock-access lever in #5 and the lock reason in #15 (`LOCKED_SYMBOL` is gone).
 
+### 18. Typography holds from 0.85× to 2× font scale
+The owner asked for type that works across densities and text sizes. A typography matrix
+(`TypographyMatrix`, desktop) renders the main screens at 320–1280dp, 1–3× density and 0.85–2× font
+scale, using Android 14's non-linear font curve (large text grows less than body text). It found
+clipped balances and prices, words broken mid-word ("Demote/d", "MSF/T") and fixed-height buttons
+cutting labels. The rules now:
+- **Shrink, don't clip:** big numbers, headlines and badges use `fitting()`, a word-safe auto-size
+  that shrinks until nothing overflows *and* every line ends on a word boundary. Compose's own
+  step-based auto-size accepts mid-word breaks as a fit.
+- **Stack at large text:** at font scale ≥ 1.3, side-by-side rows stack (the ticket header, summary
+  rows, Copy under the trade, three-up stat tiles) and the market list drops its sparklines.
+- **Buttons grow:** minimum heights, not fixed heights.
+

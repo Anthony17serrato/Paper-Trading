@@ -1,5 +1,8 @@
 package com.papertrading.ui.markets
 
+import com.papertrading.ui.components.fitting
+import com.papertrading.ui.components.isLargeText
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
@@ -373,7 +376,13 @@ private fun QuoteRow(quote: Quote, selected: Boolean, onClick: () -> Unit, modif
         TickerBadge(quote.symbol, quote.stock.sector)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(quote.symbol, style = MaterialTheme.typography.titleMedium)
+            Text(
+                quote.symbol,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                softWrap = false,
+                autoSize = fitting(MaterialTheme.typography.titleMedium, minScale = 0.6f),
+            )
             Text(
                 quote.stock.name,
                 style = MaterialTheme.typography.bodySmall,
@@ -382,14 +391,17 @@ private fun QuoteRow(quote: Quote, selected: Boolean, onClick: () -> Unit, modif
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Sparkline(
-            values = quote.history.takeLast(120),
-            color = market.forChange(quote.change),
-            modifier = Modifier.width(64.dp).height(32.dp),
-        )
+        // The sparkline gives its room to the text at large font sizes.
+        if (!isLargeText()) {
+            Sparkline(
+                values = quote.history.takeLast(120),
+                color = market.forChange(quote.change),
+                modifier = Modifier.width(64.dp).height(32.dp),
+            )
+        }
         Spacer(Modifier.width(12.dp))
-        Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(92.dp)) {
-            Text(quote.price.formatMoney(), style = MaterialTheme.typography.titleSmall, maxLines = 1)
+        Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(min = 92.dp)) {
+            Text(quote.price.formatMoney(), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
             Spacer(Modifier.height(2.dp))
             ChangePill(quote.changePercent)
         }

@@ -1,5 +1,6 @@
 package com.papertrading.ui.onboarding
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -211,7 +212,7 @@ fun OnboardingScreen(takenHandles: Set<String>, onCreate: CreateProfile) {
                     onClick = submit,
                     enabled = canSubmit,
                     shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                 ) {
                     Text("Join the league", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.size(8.dp))

@@ -1,5 +1,7 @@
 package com.papertrading.ui.components
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
@@ -52,13 +54,20 @@ fun <T> ConnectedToggleGroup(
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
             ) {
-                AnimatedVisibility(visible = showCheck && checked, enter = expandHorizontally(), exit = shrinkHorizontally()) {
+                AnimatedVisibility(visible = showCheck && checked && !isLargeText(), enter = expandHorizontally(), exit = shrinkHorizontally()) {
                     Row {
                         Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                     }
                 }
-                Text(label(option), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Labels may wrap to two lines at large text sizes ("My / league") rather than truncate.
+                Text(
+                    label(option),
+                    maxLines = if (isLargeText()) 2 else 1,
+                    textAlign = TextAlign.Center,
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = fitting(LocalTextStyle.current, minScale = 0.55f),
+                )
             }
         }
     }

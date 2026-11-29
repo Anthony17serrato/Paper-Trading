@@ -31,6 +31,10 @@ Firebase (free Spark plan).
 # Headless screenshots of the real app → composeApp/build/screenshots/*.png
 SCREENSHOTS=1 ./gradlew --no-daemon :composeApp:desktopTest --tests '*Screenshots*'
 
+# Typography matrix: main screens at 320–1280dp, 1–3× density, 0.85–2× font scale (Android 14 non-linear
+# curve) → composeApp/build/typography/<config>/*.png
+TYPOGRAPHY=1 ./gradlew --no-daemon :composeApp:desktopTest --tests '*TypographyMatrix*'
+
 # End-to-end test against the Firebase Auth + Realtime Database emulators (real security rules)
 firebase emulators:exec --project demo-paper-league --only auth,database \
   "FIREBASE_EMULATOR_HOST=127.0.0.1 ./gradlew --no-daemon :composeApp:desktopTest --tests '*Emulator*'"
@@ -101,6 +105,10 @@ in the app's local state, not in the build.
     `containerColor()` for tiers.
   - Use expressive shapes via `AppShapes` / `MorphingBlob`.
   - Adaptive layouts switch at 760–840dp (`BoxWithConstraints`). Check phone and tablet widths.
+  - **Text must survive 2× font scale on a 320dp phone.** Big numbers and single words use
+    `autoSize = fitting(style)` (shrinks instead of clipping or breaking mid-word). Side-by-side
+    layouts stack when `isLargeText()` (font scale ≥ 1.3). Buttons use `heightIn(min = …)`, never a
+    fixed `height`. Check changes with the typography matrix.
 - **Information architecture is deliberately minimal:** three tabs (Home, Trade, League), with
   Profile behind the avatar. Don't add tabs or dashboard cards without a strong reason (see
   DECISIONS #10).
@@ -134,6 +142,7 @@ result, and (Android) post a sample Friday notification. Release builds get none
 ## Before you ship a change
 
 1. `./gradlew :androidApp:assembleDebug :composeApp:desktopTest` is green.
-2. For UI changes: render screenshots and look at them (phone and, for layout changes, tablet).
+2. For UI changes: render screenshots and look at them (phone and, for layout changes, tablet). For
+   text or layout changes, also run the typography matrix.
 3. For `data/remote` or rules changes: run the emulator end-to-end test.
 4. Update the README / docs when behaviour, rules or setup change.

@@ -1,5 +1,7 @@
 package com.papertrading.ui.leaderboard
 
+import com.papertrading.ui.components.isLargeText
+import androidx.compose.foundation.layout.FlowRow
 import com.papertrading.ui.components.AiBadge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,7 +112,12 @@ fun TraderDetail(
                         )
                     }
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // Wraps onto a second line instead of squeezing "Joined 3mo ago" into a column.
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
                         if (profile.isAi) AiBadge()
                         TierChip(entry.league)
                         RiskChip(entry.score)
@@ -118,6 +125,7 @@ fun TraderDetail(
                             "Joined ${formatRelativeTime(profile.createdAt)}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -271,12 +279,14 @@ private fun StatsGrid(entry: LeaderboardEntry) {
         Text("Track record", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            tiles.chunked(2).forEach { row ->
+            // One tile per row at large text sizes, so labels like "Max drawdown" stay whole.
+            val perRow = if (isLargeText()) 1 else 2
+            tiles.chunked(perRow).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { (label, value, color) ->
                         StatTile(label, value, Modifier.weight(1f), valueColor = color ?: MaterialTheme.colorScheme.onSurface)
                     }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                    if (row.size < perRow) Spacer(Modifier.weight(1f))
                 }
             }
         }
@@ -290,15 +300,16 @@ private fun WeeklyCard(entry: LeaderboardEntry) {
     SectionCard {
         Text("This week", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatTile("Weekly score", if (entry.weekly.eligible) entry.weekly.points.toString() else "—", Modifier.weight(1f))
-            StatTile(
-                "Return",
-                entry.weekly.weeklyReturn.formatPercent(1),
-                Modifier.weight(1f),
-                valueColor = market.forChange(entry.weekly.weeklyReturn),
-            )
-            StatTile("Closed trades", entry.weekly.closedTrades.toString(), Modifier.weight(1f))
+        val tiles: List<@Composable (Modifier) -> Unit> = listOf(
+            { m -> StatTile("Weekly score", if (entry.weekly.eligible) entry.weekly.points.toString() else "—", m) },
+            { m -> StatTile("Return", entry.weekly.weeklyReturn.formatPercent(1), m, valueColor = market.forChange(entry.weekly.weeklyReturn)) },
+            { m -> StatTile("Closed trades", entry.weekly.closedTrades.toString(), m) },
+        )
+        // Three across normally; stacked at large text sizes.
+        if (isLargeText()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { tiles.forEach { it(Modifier.fillMaxWidth()) } }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { tiles.forEach { it(Modifier.weight(1f)) } }
         }
     }
 }

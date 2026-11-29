@@ -1,5 +1,8 @@
 package com.papertrading.ui.markets
 
+import com.papertrading.ui.components.isLargeText
+import com.papertrading.ui.components.fitting
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -111,20 +114,34 @@ fun TradeSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // At large text sizes the price moves under the title so "Buy TSLA" keeps its width.
+            val stackHeader = isLargeText()
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TickerBadge(quote.symbol, quote.stock.sector, size = 44.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("${if (side == TradeSide.BUY) "Buy" else "Sell"} ${quote.symbol}", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        "${if (side == TradeSide.BUY) "Buy" else "Sell"} ${quote.symbol}",
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 1,
+                        softWrap = false,
+                        autoSize = fitting(MaterialTheme.typography.headlineSmall, minScale = 0.6f),
+                    )
                     Text(
                         source?.let { "Copying $it" } ?: "Market order · fills instantly",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (source != null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (stackHeader) {
+                        RollingText(quote.price.formatMoney(), style = MaterialTheme.typography.titleLarge)
+                        Text("per share", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    RollingText(quote.price.formatMoney(), style = MaterialTheme.typography.titleLarge)
-                    Text("per share", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!stackHeader) {
+                    Column(horizontalAlignment = Alignment.End) {
+                        RollingText(quote.price.formatMoney(), style = MaterialTheme.typography.titleLarge)
+                        Text("per share", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
 
@@ -163,7 +180,7 @@ fun TradeSheet(
                                 else -> maxOf(1, maxQty * value / 100)
                             }
                         },
-                        label = { Text(label) },
+                        label = { Text(label, maxLines = 1, softWrap = false) },
                     )
                 }
             }
@@ -200,7 +217,7 @@ fun TradeSheet(
                     }
                 },
                 shapes = ButtonDefaults.shapes(),
-                modifier = Modifier.fillMaxWidth().height(56.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
             ) {
                 Text(
                     "${if (side == TradeSide.BUY) "Buy" else "Sell"} $quantity · ${total.formatMoney()}",
@@ -213,13 +230,26 @@ fun TradeSheet(
 
 @Composable
 private fun SummaryRow(label: String, value: String, emphasize: Boolean = false, valueColor: androidx.compose.ui.graphics.Color? = null) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+    val valueText = @Composable {
         Text(
             value,
             style = if (emphasize) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
             fontWeight = if (emphasize) FontWeight.Black else FontWeight.SemiBold,
             color = valueColor ?: MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
         )
+    }
+    if (isLargeText()) {
+        // Label above value, so neither has to break mid-word.
+        Column(Modifier.fillMaxWidth()) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            valueText()
+        }
+    } else {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            valueText()
+        }
     }
 }

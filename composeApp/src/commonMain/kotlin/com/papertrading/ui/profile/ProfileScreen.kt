@@ -1,5 +1,8 @@
 package com.papertrading.ui.profile
 
+import androidx.compose.ui.unit.em
+import com.papertrading.ui.components.fitting
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Arrangement
 import com.papertrading.ui.debug.DebugMenuCard
 import com.papertrading.ui.debug.LocalDebugActions
@@ -121,7 +124,16 @@ fun ProfileScreen(graph: AppGraph, account: Account, onBack: () -> Unit) {
                             modifier = Modifier.size(128.dp),
                         ) { Text(profile.avatar.emoji, fontSize = 56.sp) }
                         Spacer(Modifier.height(12.dp))
-                        Text(profile.displayName, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                        Text(
+                            profile.displayName,
+                            // Line height in em so it tightens with the text when the name auto-sizes down.
+                            style = MaterialTheme.typography.headlineMedium.copy(lineHeight = 1.2.em),
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            autoSize = fitting(MaterialTheme.typography.headlineMedium, minScale = 0.6f),
+                        )
                         if (profile.bio.isNotBlank()) {
                             Text(
                                 profile.bio,

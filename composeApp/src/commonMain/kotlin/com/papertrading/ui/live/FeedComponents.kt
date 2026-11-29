@@ -1,5 +1,7 @@
 package com.papertrading.ui.live
 
+import com.papertrading.ui.components.isLargeText
+import androidx.compose.foundation.layout.heightIn
 import com.papertrading.ui.components.AiBadge
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -96,6 +98,27 @@ fun FeedRow(
         label = "fresh",
     )
 
+    // At large text sizes Copy moves under the trade so the trade line keeps its width.
+    val stacked = isLargeText()
+    val copyButton = @Composable {
+        val blocked = copy as? CopyState.Blocked
+        FilledTonalButton(
+            onClick = onCopy,
+            enabled = blocked == null,
+            shapes = ButtonDefaults.shapes(),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            modifier = Modifier.heightIn(min = 32.dp),
+        ) {
+            Icon(
+                Icons.Rounded.ContentCopy,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(blocked?.reason ?: "Copy", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+    }
+
     Row(
         modifier
             .fillMaxWidth()
@@ -148,7 +171,7 @@ fun FeedRow(
                     append(" @ ${trade.price.formatMoney()}")
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
+                maxLines = if (stacked) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
             val detail = if (buy) {
@@ -164,6 +187,10 @@ fun FeedRow(
                     fontWeight = if (buy) FontWeight.Normal else FontWeight.Bold,
                 )
             }
+            if (copy != CopyState.Hidden && stacked) {
+                Spacer(Modifier.height(6.dp))
+                copyButton()
+            }
         }
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
@@ -173,24 +200,9 @@ fun FeedRow(
                 color = if (fresh) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = if (fresh) FontWeight.Bold else FontWeight.Normal,
             )
-            if (copy != CopyState.Hidden) {
+            if (copy != CopyState.Hidden && !stacked) {
                 Spacer(Modifier.height(4.dp))
-                val blocked = copy as? CopyState.Blocked
-                FilledTonalButton(
-                    onClick = onCopy,
-                    enabled = blocked == null,
-                    shapes = ButtonDefaults.shapes(),
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    modifier = Modifier.height(32.dp),
-                ) {
-                    Icon(
-                        Icons.Rounded.ContentCopy,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(blocked?.reason ?: "Copy", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                }
+                copyButton()
             }
         }
     }

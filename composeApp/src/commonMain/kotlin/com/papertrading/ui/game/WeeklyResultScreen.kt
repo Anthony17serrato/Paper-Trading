@@ -1,5 +1,10 @@
 package com.papertrading.ui.game
 
+import com.papertrading.ui.components.fitting
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -144,13 +149,15 @@ fun WeeklyResultScreen(
         if (promoted && stage >= 2) Confetti(listOf(to.color(dark), AppTheme.marketColors.gain, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.primary))
 
         val surface = MaterialTheme.colorScheme.surface
+        val density = LocalDensity.current
+        var actionsHeight by remember { mutableStateOf(ACTIONS_HEIGHT) }
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
-                .padding(top = 16.dp, bottom = ACTIONS_HEIGHT),
+                .padding(top = 16.dp, bottom = actionsHeight),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)) {
@@ -159,6 +166,9 @@ fun WeeklyResultScreen(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 2.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    autoSize = fitting(MaterialTheme.typography.labelLarge, minScale = 0.6f),
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                 )
             }
@@ -201,9 +211,14 @@ fun WeeklyResultScreen(
             Reveal(stage >= 2) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     val headline = WeeklyResultCopy.headline(result)
+                    val headlineStyle = if (headline.length <= 10) MaterialTheme.typography.displayLarge else MaterialTheme.typography.displayMedium
                     Text(
                         headline,
-                        style = if (headline.length <= 10) MaterialTheme.typography.displayLarge else MaterialTheme.typography.displayMedium,
+                        style = headlineStyle,
+                        // One word ("Demoted") stays on one line, shrinking rather than breaking mid-word.
+                        maxLines = if (' ' in headline) 2 else 1,
+                        softWrap = ' ' in headline,
+                        autoSize = fitting(headlineStyle, minScale = 0.45f),
                         textAlign = TextAlign.Center,
                     )
                     Text(
@@ -286,7 +301,13 @@ fun WeeklyResultScreen(
             }
         }
             // Pinned actions over a gradient scrim, so content scrolls softly underneath them.
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    // The actions grow with the font size; leave exactly that much room under the content.
+                    .onSizeChanged { actionsHeight = with(density) { it.height.toDp() }.coerceAtLeast(ACTIONS_HEIGHT) },
+            ) {
             Reveal(stage >= 5) {
                 Column(
                     Modifier
@@ -299,8 +320,16 @@ fun WeeklyResultScreen(
                     Button(
                         onClick = onContinue,
                         shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.fillMaxWidth().height(64.dp),
-                    ) { Text("Start the new week", style = MaterialTheme.typography.titleLarge) }
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                    ) {
+                        Text(
+                            "Start the new week",
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            softWrap = false,
+                            autoSize = fitting(MaterialTheme.typography.titleLarge, minScale = 0.6f),
+                        )
+                    }
                     TextButton(onClick = onViewLeague) { Text("See the ${to.leagueName}") }
                     }
                 }
@@ -310,7 +339,7 @@ fun WeeklyResultScreen(
     }
 }
 
-/** Room left under the scrolling content so its end can scroll clear of the pinned actions. */
+/** Minimum room left under the scrolling content so its end can scroll clear of the pinned actions. */
 private val ACTIONS_HEIGHT = 168.dp
 
 @Composable
@@ -327,7 +356,15 @@ private fun Reveal(visible: Boolean, content: @Composable () -> Unit) {
 private fun ResultStat(label: String, value: String, modifier: Modifier = Modifier, valueColor: Color = Color.Unspecified) {
     Surface(modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = valueColor)
+            Text(
+                value,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Black,
+                color = valueColor,
+                maxLines = 1,
+                softWrap = false,
+                autoSize = fitting(MaterialTheme.typography.headlineMedium, minScale = 0.5f),
+            )
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

@@ -1,5 +1,6 @@
 package com.papertrading.ui.markets
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -164,13 +165,13 @@ fun StockDetail(
                         onClick = { ticket = TicketRequest(TradeSide.SELL) },
                         enabled = position != null,
                         shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.weight(1f).height(56.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 56.dp),
                     ) { Text("Sell", style = MaterialTheme.typography.titleMedium) }
                     Button(
                         onClick = { ticket = TicketRequest(TradeSide.BUY) },
                         enabled = !account.busted,
                         shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.weight(1f).height(56.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 56.dp),
                     ) {
                         Text(
                             if (account.busted) "Run over" else "Buy",
