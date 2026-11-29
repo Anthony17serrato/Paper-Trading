@@ -1,5 +1,5 @@
 # GitHub disables scheduled workflows in repos with no commits for ~60 days. A tiny monthly commit
-# keeps the feed's schedule alive.
+# keeps the feed's schedule alive when development is quiet.
 name: Keep schedule alive
 
 on:
@@ -16,9 +16,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          date -u +%Y-%m-%dT%H:%M:%SZ > .keepalive
+          date -u +%Y-%m-%dT%H:%M:%SZ > tools/feed/.keepalive
           git config user.name "feed-bot"
           git config user.email "feed-bot@users.noreply.github.com"
-          git add .keepalive
+          git add tools/feed/.keepalive
           git commit -m "Keep the feed schedule alive"
           git push

@@ -206,11 +206,11 @@ league data.
 
 ### 22. Real prices and a real-price AI league from one free feed job
 The owner asked for real data and maximum free-ness, with no on-device fallbacks.
-- **One fetcher, many readers:** a scheduled GitHub Actions job (public `paper-league-data` repo, so
+- **One fetcher, many readers:** a scheduled GitHub Actions job in this repo (it's public, so
   Actions minutes and Pages hosting are free) calls Alpaca a few dozen times per run, however many
   people play. It publishes static JSON to GitHub Pages (~100 GB/month soft limit, no connection
   cap). Prices never go through Firebase, which is kept for the league.
-- **The key stays secret:** the Alpaca key exists only in that repo's Actions secrets. Shipping it
+- **The key stays secret:** the Alpaca key exists only in the repo's Actions secrets. Shipping it
   in the app would expose it, and Firebase can't hide data the app can read.
 - **Every AI trade is real:** the job runs the AI league on real minute closes. Each trade is
   stamped with the minute it used, and the first run backfills ~3 weeks on real 15-minute bars. The

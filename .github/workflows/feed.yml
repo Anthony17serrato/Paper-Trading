@@ -1,4 +1,4 @@
-# Copied into the public paper-league-data repo as .github/workflows/feed.yml (see tools/feed/README.md).
+# Publishes the app's price + AI league feed to this repo's GitHub Pages (see tools/feed/README.md).
 # Public repo: standard GitHub-hosted runners are free and unlimited, and Pages hosting is free.
 name: Publish feed
 
@@ -35,9 +35,12 @@ jobs:
           ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
           ALPACA_SECRET: ${{ secrets.ALPACA_SECRET }}
           ALPACA_FEED: delayed_sip
-        run: >
-          python3 feed/feed.py --out site --symbols feed/symbols.txt
-          --state-url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/state/ai.json"
+        # The previous run's state is read back from this repo's own Pages site.
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          name="${GITHUB_REPOSITORY#*/}"
+          python3 tools/feed/feed.py --out site --symbols tools/feed/symbols.txt \
+            --state-url "https://${owner}.github.io/${name}/state/ai.json"
       - if: steps.feed.outputs.published == 'true'
         uses: actions/upload-pages-artifact@v3
         with:

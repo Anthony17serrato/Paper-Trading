@@ -1,11 +1,11 @@
 # Market + AI feed
 
-Prices and the AI league reach the app as static JSON on GitHub Pages, published by a scheduled
-job in the public `paper-league-data` repository (source: [`tools/feed`](../tools/feed)). See
-DECISIONS #22 for why. Everything here is public data. The Alpaca key lives only in that repo's
-Actions secrets.
+Prices and the AI league reach the app as static JSON on this repo's GitHub Pages site, published
+by a scheduled job ([`.github/workflows/feed.yml`](../.github/workflows/feed.yml), source in
+[`tools/feed`](../tools/feed)). See DECISIONS #22 for why. Everything here is public data. The
+Alpaca key lives only in the repo's Actions secrets.
 
-Base URL: `AppConfig.FEED_BASE_URL` (default `https://anthony17serrato.github.io/paper-league-data`).
+Base URL: `AppConfig.FEED_BASE_URL` (default `https://anthony17serrato.github.io/Paper-Trading`).
 
 ## Cadence
 
