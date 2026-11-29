@@ -301,7 +301,9 @@ fun RollingText(text: String, style: TextStyle, modifier: Modifier = Modifier, c
         modifier = modifier.clipToBounds(),
         transitionSpec = {
             val direction = if (increasing) 1 else -1
-            (slideInVertically { it / 2 * direction } + fadeIn()) togetherWith (slideOutVertically { -it / 2 * direction } + fadeOut())
+            // Full-height slides inside the clip: the old value leaves completely before the new one
+            // settles, like a ticker, instead of the two overlapping mid-way.
+            slideInVertically { it * direction } togetherWith slideOutVertically { -it * direction }
         },
         label = "rolling",
     ) { value ->

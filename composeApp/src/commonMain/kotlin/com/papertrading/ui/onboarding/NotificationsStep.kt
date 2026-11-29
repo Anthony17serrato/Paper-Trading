@@ -1,5 +1,7 @@
 package com.papertrading.ui.onboarding
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.papertrading.ui.components.PinnedActionsLayout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,66 +53,13 @@ import com.papertrading.ui.components.isLargeText
  */
 @Composable
 fun NotificationsStep(onEnable: () -> Unit, onSkip: () -> Unit, modifier: Modifier = Modifier) {
-    // The explanation scrolls; the choice stays pinned at the bottom, so it's always in reach.
-    Column(
-        modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(
-            Modifier
-                .weight(1f)
-                .widthIn(max = 560.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            Spacer(Modifier.height(8.dp))
-            MorphingBlob(
-                start = MaterialShapes.Cookie9Sided,
-                end = MaterialShapes.SoftBurst,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(if (isLargeText()) 112.dp else 168.dp),
-            ) {
-                Icon(
-                    Icons.Rounded.NotificationsActive,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(if (isLargeText()) 48.dp else 72.dp),
-                )
-            }
-            Text(
-                "Know how your week went",
-                style = MaterialTheme.typography.headlineMedium,
-                textAlign = TextAlign.Center,
-                maxLines = 3,
-                autoSize = fitting(MaterialTheme.typography.headlineMedium, minScale = 0.7f),
-            )
-            Text(
-                "Your league week ends every Friday after the US market closes. Paper League sends you one " +
-                    "notification then, with your result: whether you moved up, held your ground or dropped a league.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-
-            NotificationPreview()
-
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    "One a week. No marketing, no other alerts.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-
-        }
-        Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+    // The explanation scrolls under a fade; the choice stays pinned at the bottom, always in reach.
+    PinnedActionsLayout(
+        modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
+        actions = {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
             ) {
                 Button(
                     onClick = onEnable,
@@ -124,6 +73,60 @@ fun NotificationsStep(onEnable: () -> Unit, onSkip: () -> Unit, modifier: Modifi
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
+            }
+        },
+    ) { bottomPadding ->
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier
+                    .widthIn(max = 560.dp)
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = bottomPadding + 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                Spacer(Modifier.height(8.dp))
+                MorphingBlob(
+                    start = MaterialShapes.Cookie9Sided,
+                    end = MaterialShapes.SoftBurst,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(if (isLargeText()) 112.dp else 168.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.NotificationsActive,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(if (isLargeText()) 48.dp else 72.dp),
+                    )
+                }
+                Text(
+                    "Know how your week went",
+                    style = MaterialTheme.typography.headlineMedium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
+                    autoSize = fitting(MaterialTheme.typography.headlineMedium, minScale = 0.7f),
+                )
+                Text(
+                    "Your league week ends every Friday after the US market closes. Paper League sends you one " +
+                        "notification then, with your result: whether you moved up, held your ground or dropped a league.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+
+                NotificationPreview()
+
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "One a week. No marketing, no other alerts.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+
             }
         }
     }

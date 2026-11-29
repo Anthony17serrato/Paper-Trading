@@ -1,5 +1,6 @@
 package com.papertrading.ui.game
 
+import com.papertrading.ui.components.PinnedActionsLayout
 import com.papertrading.ui.components.fitting
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
@@ -148,16 +149,39 @@ fun WeeklyResultScreen(
     ) {
         if (promoted && stage >= 2) Confetti(listOf(to.color(dark), AppTheme.marketColors.gain, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.primary))
 
-        val surface = MaterialTheme.colorScheme.surface
-        val density = LocalDensity.current
-        var actionsHeight by remember { mutableStateOf(ACTIONS_HEIGHT) }
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        // Content scrolls under a fade; the actions stay pinned at the bottom.
+        PinnedActionsLayout(
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
+            actions = {
+                Reveal(stage >= 5) {
+                    Column(
+                        Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Button(
+                            onClick = onContinue,
+                            shapes = ButtonDefaults.shapes(),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                        ) {
+                            Text(
+                                "Start the new week",
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                softWrap = false,
+                                autoSize = fitting(MaterialTheme.typography.titleLarge, minScale = 0.6f),
+                            )
+                        }
+                        TextButton(onClick = onViewLeague) { Text("See the ${to.leagueName}") }
+                    }
+                }
+            },
+        ) { bottomPadding ->
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
-                .padding(top = 16.dp, bottom = actionsHeight),
+                .padding(top = 16.dp, bottom = maxOf(bottomPadding, ACTIONS_HEIGHT)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)) {
@@ -300,46 +324,11 @@ fun WeeklyResultScreen(
                 }
             }
         }
-            // Pinned actions over a gradient scrim, so content scrolls softly underneath them.
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    // The actions grow with the font size; leave exactly that much room under the content.
-                    .onSizeChanged { actionsHeight = with(density) { it.height.toDp() }.coerceAtLeast(ACTIONS_HEIGHT) },
-            ) {
-            Reveal(stage >= 5) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Brush.verticalGradient(0f to surface.copy(alpha = 0f), 0.45f to surface, 1f to surface))
-                        .padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Column(Modifier.widthIn(max = 460.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Button(
-                        onClick = onContinue,
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
-                    ) {
-                        Text(
-                            "Start the new week",
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            softWrap = false,
-                            autoSize = fitting(MaterialTheme.typography.titleLarge, minScale = 0.6f),
-                        )
-                    }
-                    TextButton(onClick = onViewLeague) { Text("See the ${to.leagueName}") }
-                    }
-                }
-            }
-            }
         }
     }
 }
 
-/** Minimum room left under the scrolling content so its end can scroll clear of the pinned actions. */
+/** Minimum room under the content, so it doesn't jump when the actions are revealed. */
 private val ACTIONS_HEIGHT = 168.dp
 
 @Composable

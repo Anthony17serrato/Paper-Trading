@@ -180,3 +180,10 @@ The owner flagged a bare permission prompt as an anti-pattern. The app no longer
   sits behind both. Android may prompt twice, then sends people to settings. iOS schedules its Friday
   reminder only once allowed.
 
+### 20. Pinned actions fade into the content
+The owner preferred a gradient to a hard border above bottom-anchored buttons, because it shows that
+the content continues underneath. `FadingActions` and `PinnedActionsLayout` (`ui/components`) are
+the one implementation. They're used by the weekly result screen, the notification step and the
+stock page's Buy / Sell bar. The content scrolls underneath with bottom padding equal to the
+measured actions height, which grows with the font size.
+

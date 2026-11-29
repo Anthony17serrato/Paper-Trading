@@ -109,6 +109,9 @@ in the app's local state, not in the build.
     `autoSize = fitting(style)` (shrinks instead of clipping or breaking mid-word). Side-by-side
     layouts stack when `isLargeText()` (font scale ≥ 1.3). Buttons use `heightIn(min = …)`, never a
     fixed `height`. Check changes with the typography matrix.
+  - **Bottom-pinned actions sit on a fade, never a hard edge:** use `PinnedActionsLayout` for a
+    scrolling screen, or `FadingActions` as a `Scaffold` bottom bar (and let the content run under
+    it with bottom padding). The fade shows there's more content underneath.
 - **Information architecture is deliberately minimal:** three tabs (Home, Trade, League), with
   Profile behind the avatar. Don't add tabs or dashboard cards without a strong reason (see
   DECISIONS #10).

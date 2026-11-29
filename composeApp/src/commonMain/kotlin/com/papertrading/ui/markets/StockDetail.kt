@@ -1,5 +1,6 @@
 package com.papertrading.ui.markets
 
+import com.papertrading.ui.components.FadingActions
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -152,8 +152,9 @@ fun StockDetail(
                 windowInsets = if (onBack == null) WindowInsets(0) else ScreenInsets,
             )
         },
+        // Buy / Sell pinned over a fade, so the league trades below visibly continue underneath.
         bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+            FadingActions {
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -182,9 +183,10 @@ fun StockDetail(
             }
         },
     ) { padding ->
+        // Content runs under the bottom bar's fade; bottom padding lets its end scroll clear of it.
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = padding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "price") {
