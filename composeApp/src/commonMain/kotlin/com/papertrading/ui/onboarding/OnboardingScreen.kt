@@ -1,5 +1,8 @@
 package com.papertrading.ui.onboarding
 
+import androidx.compose.runtime.LaunchedEffect
+import com.papertrading.LocalAnalytics
+import com.papertrading.AnalyticsEvent
 import com.papertrading.ui.components.LocalOnline
 import com.papertrading.PlatformBackHandler
 import com.papertrading.NotificationAccess
@@ -111,7 +114,12 @@ fun OnboardingScreen(takenHandles: Set<String>, onCreate: CreateProfile) {
     val notifications = LocalPlatformNotifications.current
     val scope = rememberCoroutineScope()
     var explainNotifications by rememberSaveable { mutableStateOf(false) }
-    val create = { onCreate.create(name, effectiveHandle, avatar, bio, appetite) }
+    val analytics = LocalAnalytics.current
+    LaunchedEffect(Unit) { analytics.log(AnalyticsEvent.ONBOARDING_STARTED) }
+    val create = {
+        analytics.log(AnalyticsEvent.PROFILE_CREATED, mapOf("risk_appetite" to appetite.name.lowercase()))
+        onCreate.create(name, effectiveHandle, avatar, bio, appetite)
+    }
     val submit: () -> Unit = {
         if (canSubmit) {
             if (notifications == null) {
@@ -136,11 +144,15 @@ fun OnboardingScreen(takenHandles: Set<String>, onCreate: CreateProfile) {
             NotificationsStep(
                 onEnable = {
                     scope.launch {
-                        notifications?.request()
+                        val allowed = notifications?.request() == true
+                        analytics.log(AnalyticsEvent.NOTIFICATIONS_CHOICE, mapOf("choice" to if (allowed) "allowed" else "denied"))
                         create()
                     }
                 },
-                onSkip = create,
+                onSkip = {
+                    analytics.log(AnalyticsEvent.NOTIFICATIONS_CHOICE, mapOf("choice" to "skipped"))
+                    create()
+                },
             )
         } else {
             BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {

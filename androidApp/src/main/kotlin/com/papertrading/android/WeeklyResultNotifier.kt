@@ -97,7 +97,7 @@ object WeeklyResultNotifier {
 class WeeklyResultWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         try {
-            val graph = AppGraph.get(applicationContext.filesDir.absolutePath)
+            val graph = AppGraph.get(applicationContext.filesDir.absolutePath, network = AndroidNetworkMonitor.get(applicationContext))
             graph.awaitUnseenWeeklyResult()?.let { WeeklyResultNotifier.post(applicationContext, it) }
         } finally {
             WeeklyResultNotifier.scheduleNext(applicationContext)

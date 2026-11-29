@@ -1,5 +1,7 @@
 package com.papertrading.ui.markets
 
+import com.papertrading.LocalAnalytics
+import com.papertrading.AnalyticsEvent
 import com.papertrading.ui.components.fitting
 import com.papertrading.ui.components.isLargeText
 import androidx.compose.foundation.layout.widthIn
@@ -197,11 +199,13 @@ private fun MarketList(
     val power = Progression.power(account)
     val searching = query.isNotBlank()
 
+    val analytics = LocalAnalytics.current
     LaunchedEffect(query) {
         results = null
         if (query.isNotBlank()) {
             delay(250) // Debounce typing.
             results = graph.market.search(query)
+            analytics.log(AnalyticsEvent.SEARCH_USED)
         }
     }
 

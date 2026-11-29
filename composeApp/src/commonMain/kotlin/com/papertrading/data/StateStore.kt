@@ -20,6 +20,8 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** Extra symbols the user added through search, priced alongside the default market. */
     val watchlist: List<WatchedSymbol> = emptyList(),
+    /** Anonymous usage analytics (Profile → Settings). On by default; players can switch it off. */
+    val analyticsEnabled: Boolean = true,
     // Old builds stored Alpaca keys here; they're ignored on load (ignoreUnknownKeys) and dropped.
 )
 

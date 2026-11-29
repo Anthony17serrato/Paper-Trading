@@ -58,14 +58,27 @@ import com.papertrading.ui.profile.ProfileScreen
 import com.papertrading.ui.theme.PaperTradingTheme
 
 @Composable
-fun App(graph: AppGraph, debug: PlatformDebug? = null, notifications: PlatformNotifications? = null) {
+fun App(
+    graph: AppGraph,
+    debug: PlatformDebug? = null,
+    notifications: PlatformNotifications? = null,
+    analytics: Analytics = NoAnalytics,
+) {
     val settings by graph.trading.settings.collectAsState()
     val session by graph.trading.session.collectAsState()
     val online by graph.connectivity.online.collectAsState()
     val quotes by graph.market.quotes.collectAsState()
+    val gatedAnalytics = remember(analytics) { GatedAnalytics(analytics) }
+    // Analytics follow the saved setting, and stay off until it has loaded.
+    val settingsLoaded = session !is SessionState.Loading
+    LaunchedEffect(settingsLoaded, settings.analyticsEnabled) { gatedAnalytics.setEnabled(settingsLoaded && settings.analyticsEnabled) }
 
     PaperTradingTheme(themeMode = settings.themeMode, dynamicColor = settings.dynamicColor) {
-        CompositionLocalProvider(LocalPlatformNotifications provides notifications, LocalOnline provides online) {
+        CompositionLocalProvider(
+            LocalPlatformNotifications provides notifications,
+            LocalOnline provides online,
+            LocalAnalytics provides gatedAnalytics,
+        ) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                 Box(Modifier.fillMaxSize()) {
                     // The app needs a connection: with nothing loaded yet, explain instead of showing empty screens.
@@ -111,6 +124,11 @@ enum class Destination(val label: String, val icon: ImageVector, val selectedIco
  */
 @Composable
 private fun MainScaffold(graph: AppGraph, account: Account, debug: PlatformDebug?) {
+    val analytics = LocalAnalytics.current
+    val seen: (com.papertrading.domain.LeagueResult) -> Unit = { result ->
+        analytics.log(AnalyticsEvent.WEEKLY_RESULT_SEEN, mapOf("outcome" to result.outcome.name.lowercase(), "league" to result.league.name.lowercase()))
+        graph.trading.markResultSeen(result.week)
+    }
     var destination by rememberSaveable { mutableStateOf(Destination.HOME) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
     var selectedSymbol by rememberSaveable { mutableStateOf<String?>(null) }
@@ -120,6 +138,7 @@ private fun MainScaffold(graph: AppGraph, account: Account, debug: PlatformDebug
     LaunchedEffect(graph) {
         graph.trading.gameEvents.collect { event ->
             // Week results get the full-screen treatment below, driven by persisted state.
+            if (event is GameEvent.Busted) analytics.log(AnalyticsEvent.RUN_BUSTED)
             if (event is GameEvent.WeekFinished) graph.trading.acknowledgeGameEvent() else gameEvent = event
         }
     }
@@ -131,6 +150,7 @@ private fun MainScaffold(graph: AppGraph, account: Account, debug: PlatformDebug
                 graph.trading.acknowledgeGameEvent()
             },
             onStartNewRun = {
+                analytics.log(AnalyticsEvent.NEW_RUN)
                 graph.trading.startNewRun()
                 showProfile = false
                 destination = Destination.HOME
@@ -178,6 +198,7 @@ private fun MainScaffold(graph: AppGraph, account: Account, debug: PlatformDebug
                             if (item == Destination.LEAGUE) selectedTraderId = null
                         }
                         showProfile = false
+                        if (item != destination) analytics.log(AnalyticsEvent.TAB_VIEWED, mapOf("tab" to item.name.lowercase()))
                         destination = item
                     },
                     icon = { Icon(if (selected) item.selectedIcon else item.icon, contentDescription = null) },
@@ -235,10 +256,10 @@ private fun MainScaffold(graph: AppGraph, account: Account, debug: PlatformDebug
                 result = result,
                 weeksSettled = weeksSettled.coerceAtLeast(1),
                 onContinue = {
-                    if (result == previewResult) previewResult = null else graph.trading.markResultSeen(result.week)
+                    if (result == previewResult) previewResult = null else seen(result)
                 },
                 onViewLeague = {
-                    if (result == previewResult) previewResult = null else graph.trading.markResultSeen(result.week)
+                    if (result == previewResult) previewResult = null else seen(result)
                     showProfile = false
                     selectedTraderId = null
                     destination = Destination.LEAGUE

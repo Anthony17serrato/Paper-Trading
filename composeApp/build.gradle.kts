@@ -22,12 +22,16 @@ val generateAppConfig by tasks.registering {
     val apiKey = appConfig("FIREBASE_API_KEY")
     val databaseUrl = appConfig("FIREBASE_DATABASE_URL")
     val emulatorHost = appConfig("FIREBASE_EMULATOR_HOST")
+    val projectId = appConfig("FIREBASE_PROJECT_ID")
+    val androidAppId = appConfig("FIREBASE_ANDROID_APP_ID")
     // The price + AI league feed (docs/FEED.md), published by .github/workflows/feed.yml.
     val feedBaseUrl = appConfig("FEED_BASE_URL").ifBlank { "https://anthony17serrato.github.io/Paper-Trading" }
     val outputDir = layout.buildDirectory.dir("generated/appconfig/kotlin")
     inputs.property("apiKey", apiKey)
     inputs.property("databaseUrl", databaseUrl)
     inputs.property("emulatorHost", emulatorHost)
+    inputs.property("projectId", projectId)
+    inputs.property("androidAppId", androidAppId)
     inputs.property("feedBaseUrl", feedBaseUrl)
     outputs.dir(outputDir)
     doLast {
@@ -43,6 +47,9 @@ val generateAppConfig by tasks.registering {
             |    const val FIREBASE_DATABASE_URL = "$databaseUrl"
             |    /** Local Firebase emulator host for development builds; empty in release builds. */
             |    const val FIREBASE_EMULATOR_HOST = "$emulatorHost"
+            |    /** Firebase project and Android app (Google Analytics for Firebase); empty = no analytics. */
+            |    const val FIREBASE_PROJECT_ID = "$projectId"
+            |    const val FIREBASE_ANDROID_APP_ID = "$androidAppId"
             |    /** Where prices, charts and the AI league are published. */
             |    const val FEED_BASE_URL = "$feedBaseUrl"
             |}

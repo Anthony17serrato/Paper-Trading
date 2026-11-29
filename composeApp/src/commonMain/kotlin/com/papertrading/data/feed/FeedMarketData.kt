@@ -1,5 +1,8 @@
 package com.papertrading.data.feed
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import com.papertrading.data.Connectivity
 import com.papertrading.data.MarketDataSource
 import com.papertrading.data.MarketStatus
 import com.papertrading.data.StockCatalog
@@ -33,6 +36,8 @@ import kotlinx.coroutines.withContext
  */
 class FeedMarketData(
     private val feed: FeedClient,
+    /** Reconnecting triggers an immediate refresh instead of waiting for the next check. */
+    private val connectivity: Connectivity? = null,
     /** Symbols the player holds or watches; always priced and charted. */
     private val interest: Flow<Set<String>>,
     /** Persists a symbol the player added through search. */
@@ -62,7 +67,17 @@ class FeedMarketData(
         job = scope.launch {
             while (true) {
                 val ok = refresh()
-                delay(if (ok) pollMillis else retryMillis)
+                val wait = if (ok) pollMillis else retryMillis
+                // Sleep until the next check, or until the connection comes back after being lost.
+                val online = connectivity?.online
+                if (online == null) {
+                    delay(wait)
+                } else {
+                    withTimeoutOrNull(wait) {
+                        if (online.value) online.first { !it }
+                        online.first { it }
+                    }
+                }
             }
         }
     }

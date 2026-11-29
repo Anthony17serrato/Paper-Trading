@@ -83,6 +83,7 @@ Build-time values are read from Gradle properties, environment variables or `loc
 | `FIREBASE_API_KEY`, `FIREBASE_DATABASE_URL` | Online league. Missing = offline league on the device. |
 | `FIREBASE_EMULATOR_HOST` | Dev only: point the app at local emulators (`127.0.0.1`, or `10.0.2.2` from an Android emulator). |
 
+| `FIREBASE_PROJECT_ID`, `FIREBASE_ANDROID_APP_ID` | Google Analytics for Firebase (Android). Missing = no analytics. |
 | `FEED_BASE_URL` | Where prices, charts and the AI league are published. Defaults to this repo's GitHub Pages. |
 
 Prices come from the feed job (`tools/feed`, `.github/workflows/feed.yml`): it calls Alpaca with a
@@ -125,6 +126,14 @@ key held only in the repo's Actions secrets. The app never holds a market-data k
 - **Icons** come from `material-icons-extended` 1.7.3. Check that an icon exists before using it.
   Prefer `Icons.AutoMirrored.*` where offered.
 - **Commits:** imperative subject; explain the *why* in the body.
+
+## Analytics
+
+`Analytics` (common) with `AndroidAnalytics` (Firebase, configured from `AppConfig`, no
+google-services.json). Every event is listed in `AnalyticsEvent`: no names, handles, amounts or
+symbols. Nothing is sent until saved settings load and allow it (`GatedAnalytics`, Profile →
+Settings → "Share anonymous usage"). Ad IDs and ad personalization are off in the manifest. iOS has
+no analytics yet (needs the Firebase iOS SDK added in Xcode).
 
 ## Debug menu
 

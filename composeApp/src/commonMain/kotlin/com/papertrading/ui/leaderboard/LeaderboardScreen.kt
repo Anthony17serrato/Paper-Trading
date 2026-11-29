@@ -1,5 +1,7 @@
 package com.papertrading.ui.leaderboard
 
+import com.papertrading.LocalAnalytics
+import com.papertrading.AnalyticsEvent
 import com.papertrading.ui.components.LocalOnline
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -98,6 +100,7 @@ fun LeagueScreen(
     val entries by graph.leaderboard.entries.collectAsState()
     val myGroup by graph.leaderboard.myGroup.collectAsState()
     var browsing by rememberSaveable { mutableStateOf<Tier?>(null) }
+    val analytics = LocalAnalytics.current
     val browsedGroup by produceState<LeagueGroup?>(null, browsing) {
         val league = browsing ?: return@produceState
         graph.leaderboard.browse(league).collect { value = it }
@@ -119,7 +122,10 @@ fun LeagueScreen(
             myGroup = myGroup,
             browsing = browsing,
             browsedGroup = browsedGroup,
-            onBrowse = { browsing = it },
+            onBrowse = { league ->
+                browsing = league
+                league?.let { analytics.log(AnalyticsEvent.LEAGUE_BROWSED, mapOf("league" to it.name.lowercase())) }
+            },
             selectedId = selectedId,
             onSelect = onSelect,
             onCopy = onCopy,

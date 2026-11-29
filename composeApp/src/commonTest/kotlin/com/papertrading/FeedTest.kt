@@ -96,6 +96,8 @@ class FeedTest {
         val connectivity = Connectivity()
         val offline = FeedClient("https://feed.test", client(online = false), connectivity, clock = { asOf })
         runCatching { offline.quotes() }
+        assertTrue(connectivity.online.value) // One failed request (common on mobile) isn't "offline".
+        runCatching { offline.quotes() }
         assertFalse(connectivity.online.value)
         val online = FeedClient("https://feed.test", client(), connectivity, clock = { asOf })
         runCatching { online.bars("MISSING") } // 404: the server answered.
@@ -139,5 +141,21 @@ class FeedTest {
         assertEquals(2, atClose.account.trades.size) // Counted even though not yet revealed in the app.
         val before = league.leagueAt(Tier.GOLD, cutoff = newTs - 1).single()
         assertEquals(1, before.account.trades.size)
+    }
+
+    @Test
+    fun thePlatformNetworkDecidesWhenAvailable() {
+        val network = object : com.papertrading.data.NetworkMonitor {
+            override val connected = MutableStateFlow(true)
+        }
+        val connectivity = Connectivity(network)
+        // Failed requests don't override a working network (e.g. a slow mobile connection)…
+        repeat(5) { connectivity.unreachable() }
+        assertTrue(connectivity.online.value)
+        // …and losing the network is reported immediately, without waiting for a request to fail.
+        network.connected.value = false
+        assertFalse(connectivity.online.value)
+        network.connected.value = true
+        assertTrue(connectivity.online.value)
     }
 }

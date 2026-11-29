@@ -36,4 +36,7 @@ dependencies {
     implementation(projects.composeApp)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.work.runtime)
+    // Google Analytics for Firebase (usage analytics, opt-out in Profile). Configured from AppConfig, no google-services.json.
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.analytics)
 }

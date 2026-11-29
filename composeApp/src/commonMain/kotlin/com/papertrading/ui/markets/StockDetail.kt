@@ -1,5 +1,9 @@
 package com.papertrading.ui.markets
 
+import androidx.compose.foundation.layout.Box
+import com.papertrading.domain.TradeResult
+import com.papertrading.LocalAnalytics
+import com.papertrading.AnalyticsEvent
 import com.papertrading.ui.components.LocalOnline
 import com.papertrading.ui.components.FadingActions
 import androidx.compose.foundation.layout.heightIn
@@ -90,7 +94,11 @@ fun StockDetail(
     // Prices are 15-minute delayed: today's 15-minute closes, or a month of daily closes.
     val ranges = ChartRange.entries
     var range by rememberSaveable { mutableStateOf(ChartRange.DAY) }
-    LaunchedEffect(quote.symbol) { graph.market.focus(quote.symbol) }
+    val analytics = LocalAnalytics.current
+    LaunchedEffect(quote.symbol) {
+        graph.market.focus(quote.symbol)
+        analytics.log(AnalyticsEvent.STOCK_VIEWED)
+    }
     var scrubIndex by remember { mutableStateOf<Int?>(null) }
     var ticket by remember { mutableStateOf<TicketRequest?>(null) }
     LaunchedEffect(ticketRequest) {
@@ -208,13 +216,24 @@ fun StockDetail(
                 }
             }
             item(key = "chart") {
-                LineChart(
-                    values = series,
-                    color = market.forChange(quote.price - reference),
-                    baseline = reference,
-                    onScrub = { scrubIndex = it },
-                    modifier = Modifier.fillMaxWidth().height(240.dp),
-                )
+                if (series.size >= 2) {
+                    LineChart(
+                        values = series,
+                        color = market.forChange(quote.price - reference),
+                        baseline = reference,
+                        onScrub = { scrubIndex = it },
+                        modifier = Modifier.fillMaxWidth().height(240.dp),
+                    )
+                } else {
+                    // Chart data arrives with the next feed update (or the stock has no history yet).
+                    Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            "Chart loading…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
             item(key = "range") {
                 ConnectedToggleGroup(
@@ -301,7 +320,16 @@ fun StockDetail(
             initialQuantity = initialQuantity,
             source = request.source,
             onDismiss = { ticket = null },
-            onSubmit = { s, qty -> graph.trading.placeOrder(quote.symbol, s, qty) },
+            onSubmit = { s, qty ->
+                graph.trading.placeOrder(quote.symbol, s, qty).also { result ->
+                    if (result is TradeResult.Filled) {
+                        analytics.log(
+                            AnalyticsEvent.TRADE_PLACED,
+                            mapOf("side" to s.name.lowercase(), "league" to account.league.name.lowercase(), "copied" to (request.source != null).toString()),
+                        )
+                    }
+                }
+            },
             onFilled = { message ->
                 ticket = null
                 scope.launch { snackbar.showSnackbar(message) }

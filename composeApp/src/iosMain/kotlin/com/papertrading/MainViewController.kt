@@ -12,7 +12,7 @@ import kotlin.native.Platform
 @OptIn(ExperimentalNativeApi::class)
 @Suppress("FunctionName", "unused") // Called from Swift.
 fun MainViewController(): UIViewController {
-    val graph = AppGraph.get(storageDirectory())
+    val graph = AppGraph.get(storageDirectory(), network = IosNetworkMonitor())
     // Notifications are asked for only from onboarding / Profile, never on launch.
     val notifications = IosNotifications().also { it.refreshSchedule() }
     // Debug menu (Profile) only in debug binaries.

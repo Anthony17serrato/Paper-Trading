@@ -1,5 +1,7 @@
 package com.papertrading.ui.profile
 
+import com.papertrading.LocalAnalytics
+import com.papertrading.AnalyticsEvent
 import com.papertrading.util.formatRelativeTime
 import androidx.compose.material.icons.rounded.NotificationsActive
 import kotlinx.coroutines.launch
@@ -93,6 +95,7 @@ import com.papertrading.util.formatMoney
 @Composable
 fun ProfileScreen(graph: AppGraph, account: Account, onBack: () -> Unit) {
     val debugActions = LocalDebugActions.current
+    val analytics = LocalAnalytics.current
     val entries by graph.leaderboard.entries.collectAsState()
     val settings by graph.trading.settings.collectAsState()
     val me = entries.firstOrNull { it.isCurrentUser }
@@ -207,6 +210,22 @@ fun ProfileScreen(graph: AppGraph, account: Account, onBack: () -> Unit) {
                             )
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Share anonymous usage", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Which screens and features get used, to improve the game. Never your name, trades or money.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Switch(
+                            checked = settings.analyticsEnabled,
+                            onCheckedChange = { enabled -> graph.trading.updateSettings { it.copy(analyticsEnabled = enabled) } },
+                        )
+                    }
                     LocalPlatformNotifications.current?.let { notifications ->
                         Spacer(Modifier.height(12.dp))
                         NotificationsSetting(notifications)
@@ -239,7 +258,11 @@ fun ProfileScreen(graph: AppGraph, account: Account, onBack: () -> Unit) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = { graph.trading.startNewRun(); confirmReset = false }) { Text("Start new run") }
+                TextButton(onClick = {
+                    analytics.log(AnalyticsEvent.NEW_RUN)
+                    graph.trading.startNewRun()
+                    confirmReset = false
+                }) { Text("Start new run") }
             },
             dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
         )

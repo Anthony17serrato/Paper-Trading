@@ -1,5 +1,6 @@
 package com.papertrading
 
+import com.papertrading.data.NetworkMonitor
 import kotlinx.coroutines.flow.combine
 import io.ktor.client.plugins.HttpTimeout
 import com.papertrading.data.feed.FeedMarketData
@@ -31,11 +32,11 @@ import kotlinx.coroutines.launch
  * The app needs a connection: prices, charts and AI come only from the shared feed
  * ([AppConfig.FEED_BASE_URL]), and [connectivity] tells the UI when it can't be reached.
  */
-class AppGraph private constructor(storageDirectory: String, feedHttp: HttpClient) {
+class AppGraph private constructor(storageDirectory: String, feedHttp: HttpClient, network: NetworkMonitor?) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Whether the app can reach the internet (judged by its own requests). */
-    val connectivity = Connectivity()
+    val connectivity = Connectivity(network)
     private val feed = FeedClient(AppConfig.FEED_BASE_URL, feedHttp, connectivity, ::nowMillis)
 
     val trading: TradingRepository = TradingRepository(StateStore(storageDirectory), { market }, scope)
@@ -43,6 +44,7 @@ class AppGraph private constructor(storageDirectory: String, feedHttp: HttpClien
     /** Real prices, ~15 minutes delayed, from the shared feed. */
     val market: FeedMarketData = FeedMarketData(
         feed = feed,
+        connectivity = connectivity,
         interest = combine(trading.settings, trading.account) { settings, account ->
             settings.watchlist.map { it.symbol }.toSet() + account?.positions?.map { it.symbol }.orEmpty()
         },
@@ -100,10 +102,10 @@ class AppGraph private constructor(storageDirectory: String, feedHttp: HttpClien
 
         /**
          * Returns the singleton graph, creating it on first use with the platform's storage directory.
-         * Tests pass [feedHttp] to serve a fake feed.
+         * Platforms pass their [network] monitor (Wi-Fi, mobile data…); tests pass [feedHttp] to serve a fake feed.
          */
-        fun get(storageDirectory: String, feedHttp: HttpClient? = null): AppGraph =
-            instance ?: AppGraph(storageDirectory, feedHttp ?: defaultFeedHttp()).also {
+        fun get(storageDirectory: String, feedHttp: HttpClient? = null, network: NetworkMonitor? = null): AppGraph =
+            instance ?: AppGraph(storageDirectory, feedHttp ?: defaultFeedHttp(), network).also {
                 instance = it
                 it.start()
             }

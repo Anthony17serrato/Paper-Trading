@@ -239,3 +239,22 @@ by real players as they arrive, and AI trades trickling into the feed.
   over the last data and trading, copying and joining are paused. With nothing loaded, a full-screen
   message explains why. Retries run every 15 seconds.
 
+### 24. Anonymous analytics with Firebase, opt-out in Profile
+The owner wanted usage tracked with Firebase.
+- Google Analytics for Firebase on Android (free, with no meaningful limits, and separate from the
+  database quotas), initialized from build config so there's no google-services.json.
+- **Events:** only what happened (`AnalyticsEvent`): the onboarding funnel, the notification choice,
+  tabs, stock views, searches, trades (side, league, copied), runs, weekly results, league browsing.
+  No names, handles, amounts or symbols.
+- **Consent and privacy:** "Share anonymous usage" in Profile → Settings is on by default and can be
+  switched off. Nothing is sent before the saved setting loads. Ad IDs, SSAID and ad
+  personalization are disabled.
+- iOS needs the Firebase iOS SDK added through Xcode, so it logs nothing for now.
+
+### 25. Online/offline comes from the platform, not from requests
+Deciding offline from the app's own requests flapped: a single slow request on mobile data showed
+"offline", and a real disconnect wasn't noticed until the next check failed. Android's validated
+default network (any transport, mobile data included) and iOS's `NWPathMonitor` now decide, and
+reconnecting refreshes prices immediately. The request-based fallback, used only on desktop and in
+tests, needs 2 failures in a row.
+
