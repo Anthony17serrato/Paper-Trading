@@ -119,4 +119,11 @@ class LeaguesTest {
     fun anEmptyLeagueIsAllAi() {
         assertEquals(LeagueRules.GROUP_SIZE, LeagueSeating.groupFor(emptyList(), me = null).aiSeats)
     }
+
+    @Test
+    fun scoreRequirementSaysSellNotTrade() {
+        assertEquals("Sell 3 more positions this week to score", com.papertrading.domain.WeeklyScoreCopy.sellsNeeded(0))
+        assertEquals("Sell 1 more position this week to score", com.papertrading.domain.WeeklyScoreCopy.sellsNeeded(2))
+        assertEquals("0/3 sells to score", com.papertrading.domain.WeeklyScoreCopy.progress(0))
+    }
 }

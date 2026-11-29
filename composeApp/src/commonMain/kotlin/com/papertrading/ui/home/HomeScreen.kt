@@ -1,5 +1,6 @@
 package com.papertrading.ui.home
 
+import com.papertrading.domain.WeeklyScoreCopy
 import androidx.compose.foundation.layout.FlowRow
 import com.papertrading.ui.components.isLargeText
 import com.papertrading.ui.components.fitting
@@ -222,7 +223,7 @@ private fun RankCard(account: Account, group: LeagueGroup?, onClick: () -> Unit)
             val zone = group.zone(me.rank)
             val (status, color) = when {
                 !me.weekly.eligible ->
-                    "Close ${LeagueRules.MIN_WEEKLY_TRADES - me.weekly.closedTrades} more trade(s) this week to score" to MaterialTheme.colorScheme.onSurfaceVariant
+                    WeeklyScoreCopy.sellsNeeded(me.weekly.closedTrades) to MaterialTheme.colorScheme.onSurfaceVariant
                 zone == LeagueZone.PROMOTION -> "Promotion zone: on track for ${league.next?.leagueName}" to market.gain
                 zone == LeagueZone.DEMOTION -> "Demotion zone: climb out before Friday" to market.loss
                 else -> "Safe. Top ${LeagueRules.PROMOTED_PER_GROUP} move up on Friday" to MaterialTheme.colorScheme.onSurface

@@ -1,5 +1,6 @@
 package com.papertrading.ui.leaderboard
 
+import com.papertrading.domain.WeeklyScoreCopy
 import com.papertrading.LocalAnalytics
 import com.papertrading.AnalyticsEvent
 import com.papertrading.ui.components.LocalOnline
@@ -385,7 +386,7 @@ private fun LeagueHeader(league: Tier, group: LeagueGroup?, isMine: Boolean, now
             Spacer(Modifier.height(10.dp))
             val zone = group.zone(me.rank)
             val (text, color) = when {
-                !me.weekly.eligible -> "Close ${LeagueRules.MIN_WEEKLY_TRADES - me.weekly.closedTrades} more trade(s) this week to score" to MaterialTheme.colorScheme.onSurfaceVariant
+                !me.weekly.eligible -> WeeklyScoreCopy.sellsNeeded(me.weekly.closedTrades) to MaterialTheme.colorScheme.onSurfaceVariant
                 zone == LeagueZone.PROMOTION -> "You're in the promotion zone: on track for ${league.next?.leagueName}" to market.gain
                 zone == LeagueZone.DEMOTION -> "You're in the demotion zone: climb to stay in ${league.leagueName}" to market.loss
                 else -> "Safe for now. Top ${LeagueRules.PROMOTED_PER_GROUP} move up" to MaterialTheme.colorScheme.onSurface
@@ -463,7 +464,7 @@ private fun WeeklyRow(entry: LeaderboardEntry, zone: LeagueZone, selected: Boole
             }
             Text(
                 if (entry.weekly.eligible) "${entry.weekly.weeklyReturn.formatPercent(1)} this week · ${entry.weekly.closedTrades} trades"
-                else "${entry.weekly.closedTrades}/${LeagueRules.MIN_WEEKLY_TRADES} trades to score",
+                else WeeklyScoreCopy.progress(entry.weekly.closedTrades),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

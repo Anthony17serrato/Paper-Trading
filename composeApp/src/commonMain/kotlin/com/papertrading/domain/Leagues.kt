@@ -36,6 +36,22 @@ data class LeagueResult(
 }
 
 /** Shared wording for a finished week (notification and result screen). */
+/**
+ * How the weekly-score requirement is worded everywhere. Only closed trades (sells) count: a buy
+ * opens a position, and the score needs its outcome. "Trades" alone read as buys too, so the copy
+ * says "sell".
+ */
+object WeeklyScoreCopy {
+    /** e.g. "Sell 2 more positions this week to score". */
+    fun sellsNeeded(closedTrades: Int): String {
+        val left = (LeagueRules.MIN_WEEKLY_TRADES - closedTrades).coerceAtLeast(0)
+        return "Sell $left more ${if (left == 1) "position" else "positions"} this week to score"
+    }
+
+    /** e.g. "1/3 sells to score". */
+    fun progress(closedTrades: Int): String = "$closedTrades/${LeagueRules.MIN_WEEKLY_TRADES} sells to score"
+}
+
 object WeeklyResultCopy {
     fun headline(result: LeagueResult): String = when (result.outcome) {
         WeekOutcome.PROMOTED -> "Promoted!"
@@ -53,7 +69,7 @@ object WeeklyResultCopy {
         if (result.weeklyScore > 0) {
             "You finished #${result.rank} of ${result.groupSize} with ${result.weeklyScore} points."
         } else {
-            "You didn't close ${LeagueRules.MIN_WEEKLY_TRADES} trades, so you weren't scored."
+            "You didn't sell ${LeagueRules.MIN_WEEKLY_TRADES} positions, so you weren't scored."
         }
 }
 

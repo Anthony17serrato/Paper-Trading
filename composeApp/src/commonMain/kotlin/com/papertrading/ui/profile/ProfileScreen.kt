@@ -306,7 +306,7 @@ private fun HowScoringWorksCard() {
             "Risk (0–100)" to "Max drawdown (45%), average position size vs. portfolio (30%) and the spread of your trade returns (25%).",
             "Consistency (0–100)" to "System Quality Number – how reliable your edge is across trades.",
             "Weekly leagues" to "You're placed in a group of ${LeagueRules.GROUP_SIZE} in your league. Every Friday after the close, the top ${LeagueRules.PROMOTED_PER_GROUP} move up a league and the bottom ${LeagueRules.DEMOTED_PER_GROUP} move down. New runs start in Bronze.",
-            "Weekly score (0–1000)" to "This week's trades scored for reward, risk and consistency. Counts once you close ${LeagueRules.MIN_WEEKLY_TRADES} trades in the week, so all-in luck doesn't win weeks.",
+            "Weekly score (0–1000)" to "This week's trades scored for reward, risk and consistency. Counts once you've sold ${LeagueRules.MIN_WEEKLY_TRADES} positions in the week (a trade is scored when you sell, once its result is known), so all-in luck doesn't win weeks.",
             "Career rating (0–1000)" to "The same formula over your whole run: the all-time board. 45% risk-discounted reward + 35% consistency + 20% low risk. It phases in over your first ${ScoreEngine.PLACEMENT_TRADES} closed trades, from ${ScoreEngine.BASELINE_RATING}.",
             "AI traders" to "Profiles marked AI pre-seed the league so it's alive from day one. Once ${LeaguePolicy.MIN_PLACED_HUMANS} real users finish placement, any AI ranked above a real user is retired for good.",
         )
