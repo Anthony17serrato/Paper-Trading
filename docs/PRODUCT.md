@@ -39,6 +39,13 @@ Material 3 Expressive UI.
 8. Use **Firebase free-tier APIs as the backend**.
 9. Search still failed without setup ("Take-two") → **search every US stock with no keys**, with free
    delayed prices (chosen over simulated prices or keeping keys required).
+10. **Duolingo-style weekly leagues:** be placed with similar performers, move up and down named
+    leagues every week (Friday after the close), and browse other leagues. Chosen: **leagues
+    replace tiers** (one ladder; your league unlocks trading power) and a **risk-adjusted weekly
+    score** (over weekly return %).
+11. Keep **all-time top performers** easy to see alongside the leagues.
+12. Copy looked broken when it disappeared. **Always show Copy, and explain when it's unavailable**
+    (locked league, or a sell of a stock you don't own).
 
 ## Game rules (summary)
 
@@ -47,10 +54,13 @@ Details and exact numbers are in the README ("Game rules", "The risk/reward scor
 
 - **Runs:** start at $10,000 and Bronze. Start a new run anytime; past runs go to the career.
 - **Score:** Reward (return, win rate, profit factor), Risk (drawdown, position sizing, dispersion)
-  and Consistency (SQN) combine into a 0–1000 risk-adjusted rating. Placement lasts 10 closed trades.
-- **Tiers:** Bronze 0, Silver 400, Gold 520, Platinum 640, Diamond 760, Legend 860.
-- **Unlocks by peak tier this run:** buying power 1×→4× (margin), max position 25%→150%, and
-  access to more volatile stocks. A dip in rating never removes unlocks within a run.
+  and Consistency (SQN) combine into a 0–1000 risk-adjusted score.
+  - The **weekly score** applies it to this week's trades, once 3 are closed.
+  - The **career rating** applies it to the whole run and drives the all-time board.
+- **Leagues:** Bronze, Silver, Gold, Platinum, Diamond, Legend. Groups of 30; the top 5 move up and
+  the bottom 5 move down every Friday at 21:00 UTC.
+- **Unlocks by current league:** buying power 1×→4× (margin), max position 25%→150%, and access to
+  more volatile stocks. Demotion removes them again.
 - **Margin call** when leveraged exposure breaches maintenance (sells the largest positions).
   **Bust** below 20% of the starting balance ends the run.
 - **AI:** labelled everywhere. Once **10 real players have finished placement**, any AI ranked above a
@@ -61,8 +71,10 @@ Details and exact numbers are in the README ("Game rules", "The risk/reward scor
 - **One job per screen.** No dashboards of every metric; show detail one tap away.
 - **Expressive, not busy:** shape morphs, wavy progress and emphasised type carry personality;
   density stays low.
-- **Explain the game in place:** tier progress says what's next ("50 pts to Silver: 1.25× buying
-  power…"), and locked stocks say which tier unlocks them.
+- **Explain the game in place:**
+  - Home says where you stand ("Promotion zone: on track for Gold", countdown to Friday) and what
+    the next league unlocks.
+  - Locked stocks and disabled Copy buttons say which league unlocks them.
 - **Honest data:** simulated prices are labelled as such, and AI is labelled as AI.
 
 ## Status

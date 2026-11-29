@@ -13,10 +13,10 @@ windows.
 
 <p align="center">
   <img src="docs/screenshots/home.png" width="19%" alt="Home" />
-  <img src="docs/screenshots/trade.png" width="19%" alt="Trade" />
-  <img src="docs/screenshots/league.png" width="19%" alt="League rankings" />
-  <img src="docs/screenshots/league-live.png" width="19%" alt="Live trades" />
-  <img src="docs/screenshots/promotion.png" width="19%" alt="Promotion" />
+  <img src="docs/screenshots/league.png" width="19%" alt="My league this week" />
+  <img src="docs/screenshots/league-alltime.png" width="19%" alt="All-time board" />
+  <img src="docs/screenshots/league-live.png" width="19%" alt="Live trades with Copy" />
+  <img src="docs/screenshots/promotion.png" width="19%" alt="Weekly promotion" />
 </p>
 
 **Docs:** [Product](docs/PRODUCT.md) · [Architecture](docs/ARCHITECTURE.md) ·
@@ -28,10 +28,10 @@ Three tabs that mirror the core loop: **how am I doing → trade → who's winni
 
 | Tab | What's there |
 | --- | --- |
-| **Home** | Your money (equity, chart, buying power), your rank with the trading power it unlocks and progress to the next unlock, and your holdings. Your avatar opens **Profile**. |
-| **Trade** | Search any US stock by name or ticker ("nvidia", "TSLA"), live prices, locked stocks marked with the tier that unlocks them. The stock page has a 1D/1M chart, your position, live league trades in that stock (with **Copy**), and a bottom-sheet order ticket. |
-| **League** | **Rankings** (podium, rank, tier, rating; "Humans only" filter) and **Live trades** (every fill stamped with the trader's rank; Top 10 filter; Copy) behind one toggle. Tap anyone for their score breakdown, holdings and recent trades. |
-| **Profile** | Score breakdown, career (every run; start a new run), live market data connection, theme, and a collapsible "How it works". |
+| **Home** | Your money (equity, chart, buying power), your league this week (rank, promotion/demotion zone, countdown to Friday) with the trading power it unlocks, and your holdings. Your avatar opens **Profile**. |
+| **Trade** | Search any US stock by name or ticker ("nvidia", "TSLA"), live prices, locked stocks marked with the league that unlocks them. The stock page has a 1D/1M chart, your position, live league trades in that stock (with **Copy**), and a bottom-sheet order ticket. |
+| **League** | **My league**: your weekly group of 30, ranked by weekly score, with promotion and demotion zones; browse any other league from the badge row. **All-time**: everyone across all leagues by career rating (podium, "Humans only"). **Live**: every fill in your league, stamped with the trader's rank; Copy shows a lock and the reason when a trade can't be mirrored. Tap anyone for their week, score breakdown, holdings and trades. |
+| **Profile** | Score breakdown, recent league weeks, career (every run; start a new run), market data connection, theme, and a collapsible "How it works". |
 
 AI traders pre-seed the league and are always labelled **AI**.
 
@@ -98,26 +98,44 @@ firebase emulators:exec --project demo-paper-league --only auth,database \
 
 ## Game rules
 
-Implemented in [`Progression`](composeApp/src/commonMain/kotlin/com/papertrading/domain/Progression.kt).
+Implemented in [`Leagues.kt`](composeApp/src/commonMain/kotlin/com/papertrading/domain/Leagues.kt)
+and [`Progression`](composeApp/src/commonMain/kotlin/com/papertrading/domain/Progression.kt).
 
-| Tier (rating) | Buying power | Max single position | Tradable stocks |
+### Weekly leagues
+
+- Six leagues: **Bronze → Silver → Gold → Platinum → Diamond → Legend**. Your league is your rank.
+- You compete in a **group of 30** in your league: real players in that league this week, with AI
+  filling the empty seats.
+- Groups are ranked by **weekly score**: this week's trades, scored with the risk-adjusted formula.
+  It only counts once you've **closed 3 trades** in the week.
+- Every **Friday at 21:00 UTC** (after the US close) the **top 5 move up** and the **bottom 5 move
+  down**. You can't be promoted without a score, and inactive players sink.
+- A dialog shows the result and what changed. Missed weeks are settled as inactive.
+- Other leagues can be browsed. The **all-time board** ranks everyone by career rating.
+
+### Leagues unlock trading power
+
+| League | Buying power | Max single position | Built-in stocks |
 | --- | --- | --- | --- |
-| Bronze (0+) | 1× equity (cash only) | 25% | 9 of 20 (volatility ≤ 35%) |
-| Silver (400+) | 1.25× | 35% | 13 |
-| Gold (520+) | 1.5× | 50% | 17 |
-| Platinum (640+) | 2× | 75% | 20 |
-| Diamond (760+) | 3× | 100% | 20 |
-| Legend (860+) | 4× | 150% | 20 |
+| Bronze | 1× equity (cash only) | 25% | 38 of 52 (volatility ≤ 35%) |
+| Silver | 1.25× | 35% | 43 |
+| Gold | 1.5× | 50% | 47 |
+| Platinum | 2× | 75% | all |
+| Diamond | 3× | 100% | all |
+| Legend | 4× | 150% | all |
 
-- **Same start:** every run begins with $10,000 at Bronze, and rivals start there too.
-- **Unlocks** follow the *peak* tier of the current run, so a dip never forces you to sell. A
-  promotion dialog shows what you just unlocked.
+Any other stock unlocks by its volatility (measured from real prices, or estimated from company
+size until then).
+
+- **Same start:** every run begins with $10,000 in Bronze, and rivals start there too.
+- **Power follows your current league:** a promotion adds it, a demotion takes it away (borrowed
+  positions above the new limit get margin-called).
 - **Margin:** buying power above 1× is borrowed (cash goes negative). If leveraged positions exceed
   1.15× your allowed exposure, a **margin call** sells your largest positions until you're back
   within limits.
 - **Bust:** if equity falls to 20% of the starting balance, positions are liquidated and the run
   ends.
-- **New run:** anytime. The current run is archived to your career and you restart at $10,000 and
+- **New run:** anytime. The current run is archived to your career and you restart at $10,000 in
   Bronze.
 - Leverage is a double-edged sword. Bigger positions and drawdowns raise your *risk* score, so
   power used carelessly costs rating.

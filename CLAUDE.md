@@ -10,7 +10,9 @@ backend or the navigation.
 **Paper League**: a ranked paper-trading game for Android and iOS (Kotlin Multiplatform + Compose
 Multiplatform, Material 3 Expressive). Everyone starts each run with $10,000, trades real US stocks
 (live via Alpaca, or simulated offline), and climbs a league ranked by a risk-adjusted score.
-Ranking up unlocks trading power. AI traders pre-seed the league. A shared online league runs on
+Weekly Duolingo-style leagues (Bronze → Legend; top 5 up, bottom 5 down every Friday after the
+close) set your rank and unlock trading power; an all-time board ranks career ratings. AI traders
+fill the league seats. A shared online league runs on
 Firebase (free Spark plan).
 
 ## Commands
@@ -80,8 +82,9 @@ in the app's local state, not in the build.
 
 ## Conventions
 
-- **Game logic lives in `domain/` and is unit-tested.** `TradingEngine`, `ScoreEngine` and
-  `Progression` are pure functions. Changing a rule (weights, tiers, unlocks, margin, bust) means
+- **Game logic lives in `domain/` and is unit-tested.** `TradingEngine`, `ScoreEngine`,
+  `Progression` and `Leagues.kt` (calendar, rules, weekly scoring) are pure functions. `Tier` is the
+  league enum (the name predates leagues). Changing a rule (weights, tiers, unlocks, margin, bust) means
   updating its test and the docs (README "Game rules" and the scoring explainer in `ProfileScreen`).
 - **One source of truth for state:** `TradingRepository` owns the persisted `PersistedState`
   (account, settings, retired AI, Firebase session). Mutate it only through its methods; state

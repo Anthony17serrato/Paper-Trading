@@ -76,3 +76,17 @@ fun formatAge(timestamp: Long, now: Long = nowMillis()): String {
         else -> "${seconds / 86_400}d"
     }
 }
+
+/** Time left until a deadline: `2d 5h`, `5h 12m`, `12m`, `now`. */
+fun formatCountdown(millis: Long): String {
+    if (millis <= 0) return "now"
+    val minutes = millis / 60_000
+    val days = minutes / (60 * 24)
+    val hours = (minutes / 60) % 24
+    val mins = minutes % 60
+    return when {
+        days > 0 -> "${days}d ${hours}h"
+        hours > 0 -> "${hours}h ${mins}m"
+        else -> "${mins.coerceAtLeast(1)}m"
+    }
+}

@@ -61,6 +61,8 @@ import com.papertrading.AppGraph
 import com.papertrading.data.LeaguePolicy
 import com.papertrading.data.ThemeMode
 import com.papertrading.domain.Account
+import com.papertrading.domain.WeekOutcome
+import com.papertrading.domain.LeagueRules
 import com.papertrading.domain.ScoreEngine
 import com.papertrading.domain.Tier
 import com.papertrading.platformSupportsDynamicColor
@@ -111,7 +113,7 @@ fun ProfileScreen(graph: AppGraph, account: Account, onBack: () -> Unit) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         MorphingBlob(
                             start = AppShapes.avatar(profile.avatar.shape),
-                            end = AppShapes.tier(me?.score?.tier ?: Tier.BRONZE),
+                            end = AppShapes.tier(account.league),
                             color = avatarColor(profile.avatar.hue),
                             modifier = Modifier.size(128.dp),
                         ) { Text(profile.avatar.emoji, fontSize = 56.sp) }
@@ -136,6 +138,9 @@ fun ProfileScreen(graph: AppGraph, account: Account, onBack: () -> Unit) {
             }
             me?.let { entry ->
                 item(key = "score") { ScoreBreakdownCard(entry.score) }
+            }
+            if (account.leagueHistory.isNotEmpty()) {
+                item(key = "weeks") { LeagueHistoryCard(account) }
             }
             item(key = "career") {
                 CareerCard(account, currentRating = me?.score?.rating, currentEquity = me?.equity, onNewRun = { confirmReset = true })
@@ -251,8 +256,9 @@ private fun HowScoringWorksCard() {
             "Reward (0–100)" to "Total return (40%), win rate (25%) and profit factor (35%).",
             "Risk (0–100)" to "Max drawdown (45%), average position size vs. portfolio (30%) and the spread of your trade returns (25%).",
             "Consistency (0–100)" to "System Quality Number – how reliable your edge is across trades.",
-            "Rating (0–1000)" to "45% risk-discounted reward + 35% consistency + 20% low risk. Big wins earned with oversized bets score lower than steady, well-sized gains.",
-            "Placement" to "Everyone starts at ${ScoreEngine.BASELINE_RATING}. Your history phases in over your first ${ScoreEngine.PLACEMENT_TRADES} closed trades.",
+            "Weekly leagues" to "You're placed in a group of ${LeagueRules.GROUP_SIZE} in your league. Every Friday after the close, the top ${LeagueRules.PROMOTED_PER_GROUP} move up a league and the bottom ${LeagueRules.DEMOTED_PER_GROUP} move down. New runs start in Bronze.",
+            "Weekly score (0–1000)" to "This week's trades scored for reward, risk and consistency. Counts once you close ${LeagueRules.MIN_WEEKLY_TRADES} trades in the week, so all-in luck doesn't win weeks.",
+            "Career rating (0–1000)" to "The same formula over your whole run: the all-time board. 45% risk-discounted reward + 35% consistency + 20% low risk. It phases in over your first ${ScoreEngine.PLACEMENT_TRADES} closed trades, from ${ScoreEngine.BASELINE_RATING}.",
             "AI traders" to "Profiles marked AI pre-seed the league so it's alive from day one. Once ${LeaguePolicy.MIN_PLACED_HUMANS} real users finish placement, any AI ranked above a real user is retired for good.",
         )
         points.forEach { (title, body) ->
@@ -260,9 +266,9 @@ private fun HowScoringWorksCard() {
             Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(16.dp))
-        Text("Tiers unlock trading power", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text("Leagues unlock trading power", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         Text(
-            "Unlocks are kept for the rest of the run, even if your rating dips.",
+            "Moving down a league takes the extra power away again.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -273,7 +279,7 @@ private fun HowScoringWorksCard() {
                 TierBadge(tier, size = 32.dp)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("${tier.label} · ${tier.minRating}+", style = MaterialTheme.typography.titleSmall)
+                    Text(tier.leagueName, style = MaterialTheme.typography.titleSmall)
                     Text(
                         "${power.leverage.formatDecimal(2).trimEnd('0').trimEnd('.')}× buying power · " +
                             "${power.maxPositionFraction.formatPercent(0, showSign = false)} max position · " +
@@ -424,6 +430,36 @@ private fun MarketDataCard(
             ) { Text("Connect") }
             if (settings.hasMarketDataKeys) {
                 TextButton(onClick = onDisconnect) { Text("Use free delayed prices") }
+            }
+        }
+    }
+}
+
+/** The last few finished league weeks. */
+@Composable
+private fun LeagueHistoryCard(account: Account) {
+    val market = AppTheme.marketColors
+    SectionCard {
+        Text("Recent weeks", style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(8.dp))
+        account.leagueHistory.takeLast(6).asReversed().forEach { result ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                TierBadge(result.league, size = 32.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(result.league.leagueName, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (result.weeklyScore > 0) "#${result.rank} of ${result.groupSize} · ${result.weeklyScore} pts" else "Not scored",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                val (label, color) = when (result.outcome) {
+                    WeekOutcome.PROMOTED -> "↑ ${result.newLeague.label}" to market.gain
+                    WeekOutcome.DEMOTED -> "↓ ${result.newLeague.label}" to market.loss
+                    WeekOutcome.STAYED -> "Stayed" to MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                Text(label, style = MaterialTheme.typography.labelLarge, color = color, fontWeight = FontWeight.Bold)
             }
         }
     }

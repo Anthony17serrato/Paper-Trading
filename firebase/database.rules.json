@@ -1,6 +1,37 @@
 {
   "rules": {
-    // Only the top of the league is read (ordered by rating), and only by signed-in app users.
+    // Weekly leagues: leagues/{week}/{league}/{uid}. Each device streams its own league-week.
+    "leagues": {
+      ".read": "auth != null",
+      "$week": {
+        "$league": {
+          "$uid": {
+            // Each device can only write its own card, into the league and week named by the path.
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.hasChildren(['displayName', 'handle', 'emoji', 'rating', 'tier', 'week', 'updatedAt'])",
+            "displayName": { ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 24" },
+            "handle": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_]{3,20}$/)" },
+            "emoji": { ".validate": "newData.isString() && newData.val().length <= 8" },
+            "bio": { ".validate": "newData.isString() && newData.val().length <= 80" },
+            "tier": { ".validate": "newData.isString() && newData.val() === $league" },
+            "week": { ".validate": "newData.isNumber() && newData.val() + '' === $week" },
+            "rating": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000" },
+            "weeklyScore": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000" },
+            "updatedAt": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
+            "trades": {
+              ".validate": "!newData.hasChild('5')",
+              "$i": {
+                ".validate": "newData.hasChildren(['id', 'symbol', 'side', 'qty', 'price', 'ts'])",
+                "side": { ".validate": "newData.val() === 'BUY' || newData.val() === 'SELL'" },
+                "qty": { ".validate": "newData.isNumber() && newData.val() > 0" },
+                "price": { ".validate": "newData.isNumber() && newData.val() > 0" }
+              }
+            }
+          }
+        }
+      }
+    },
+    // All-time board: the top players by career rating, read by signed-in app users.
     "players": {
       ".read": "auth != null",
       ".indexOn": ["rating"],

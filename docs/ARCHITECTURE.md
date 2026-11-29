@@ -33,6 +33,7 @@ All background work runs in one `SupervisorJob` scope on `Dispatchers.Default`.
 | --- | --- |
 | `TradingEngine` | Executes market orders against an `Account` (cash, positions, average cost, realised P&L). Optional `OrderLimits`: unlocked symbol, `equity × leverage − market value` buying power, max position. |
 | `ScoreEngine` | `PerformanceStats` (return, max drawdown, win rate, profit factor, SQN, exposure, trade volatility) → `RiskRewardScore` (reward, risk, consistency, 0–1000 rating, tier, risk profile, placement confidence). |
+| `LeagueCalendar` / `LeagueRules` / `WeeklyScoring` / `LeagueStandings` | Weeks ending Friday 21:00 UTC, group size and promotion/demotion zones, the weekly score (eligible from 3 closed trades), group ranking. |
 | `Progression` | Game layer: `$10,000` start, `TradingPower` per tier, unlock tier per stock (volatility), buying power, promotion, margin call, bust, `newRun` (archives a `RunSummary`). |
 | `TradingRepository` | Owns `PersistedState` (account, settings, retired AI ids, Firebase session). Places orders with limits, samples equity every 10s, enforces rules every 2s (bust → margin call → promotion), and emits `GameEvent`s and the user's `TradeEvent`s. Persists with a 300 ms debounce. |
 | `StateStore` | Atomic JSON file (`paper_trading_state.json`) via kotlinx-io + kotlinx.serialization. |
@@ -42,8 +43,8 @@ All background work runs in one `SupervisorJob` scope on `Dispatchers.Default`.
 | `DelayedMarketData` | Default (no keys): overlays Stooq's free delayed quotes and daily closes on the simulator, stock by stock, with backoff when Stooq fails. Status `Delayed` while any real price is in use. |
 | `SymbolDirectory` / `SymbolSearch` | Bundled ≈4,400 US listings; ranked, punctuation-insensitive matching (exact ticker → ticker prefix → name prefix → word → contains). |
 | `RivalTradingEngine` | AI league: every 0.6–2s one rival acts. Activity is weighted by riskiness and skill. Take-profit / stop-loss / time-out exits; skilled rivals pick by momentum. |
-| `CompetitorGenerator` | Deterministic AI personas (30) and their pre-generated history. |
-| `LeaderboardRepository` | Ranks the user, AI rivals and online players (`combine` of account, rivals, quotes and remote players, sampled every 2s). Builds the live feed (`FeedItem` with the rank at fill time). Applies `LeaguePolicy` (retire AI). Publishes the user's card online: immediately on a trade, otherwise at most every 30s on score changes. |
+| `CompetitorGenerator` | 174 stable AI (29 per league, stronger higher up). Histories sit on absolute 12-hour slots since a fixed career start, so all devices agree on past results. |
+| `LeaderboardRepository` | Three views. **`myGroup`**: you, real players in your league-week and AI filling the seats, ranked by weekly score with zones. **`entries`**: the all-time board by career rating. **`browse(league)`**: another league's group. It also settles weeks at Friday's close (`completeWeeks`), builds the live feed and publishes your cards (all-time and league-week). |
 | `OnlineLeague` | Firebase: anonymous `FirebaseAuth` (REST, persisted refresh token) and `RealtimeDatabase` (REST + SSE). One stream of `/players` ordered by rating (top 100) gives players and their new trades. |
 
 ## Data flows
@@ -56,6 +57,11 @@ sorts. The UI collects `entries`.
 state update → equity point → `TradeEvent` → feed item. `enforceRules` may then promote (dialog).
 `LeaderboardRepository` publishes the updated card to Firebase.
 
+**Week rollover.** Every 30s the leaderboard checks the calendar. When the week has turned, it
+rebuilds the final group for the account's week: AI regenerated at the week's end, real players
+fetched for that week, and your trades in the window. It ranks the group, then applies the outcome
+(`TradingRepository.completeWeeks`), which emits `GameEvent.WeekFinished`.
+
 **Online.** Device A's `PUT /players/{uid}` reaches device B's SSE stream (`put`/`patch` events
 applied by `JsonTree`). That updates `OnlineLeague.players` (re-rank) and emits `newTrades` (feed).
 
@@ -63,7 +69,8 @@ applied by `JsonTree`). That updates `OnlineLeague.players` (re-rank) and emits 
 
 ```
 version, account { profile, startingBalance, cash, positions[], trades[], equityHistory[],
-                   runNumber, runStartedAt, peakTier, busted, pastRuns[RunSummary] },
+                   runNumber, runStartedAt, league, leagueWeek, weekStartEquity, peakTier,
+                   leagueHistory[LeagueResult], busted, pastRuns[RunSummary] },
 settings { dynamicColor, themeMode, alpacaKeyId, alpacaSecret, watchlist[] },
 retiredAiIds[], firebaseSession { uid, refreshToken }
 ```
@@ -73,11 +80,12 @@ New fields must have defaults; decoding ignores unknown keys.
 ## Firebase data model
 
 ```
+/leagues/{week}/{league}/{uid}: same card, written each week to the league it's in (streamed per league-week)
 /players/{uid}: {
   displayName, handle, emoji, shape, hue, bio,
   rating, reward, risk, consistency, tier, closedTrades, totalTrades,
   totalReturn, maxDrawdown, winRate, equity, startingBalance, runNumber,
-  createdAt, updatedAt,
+  createdAt, updatedAt, week, weeklyScore, weeklyReturn, weeklyClosed, joinedAt,
   trades: [ { id, symbol, side, qty, price, ts, pnl, cost, pv } ]   // last 5
 }
 ```

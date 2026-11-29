@@ -11,6 +11,8 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import com.papertrading.data.GameEvent
 import com.papertrading.domain.Avatar
+import com.papertrading.domain.LeagueResult
+import com.papertrading.domain.WeekOutcome
 import com.papertrading.domain.Progression
 import com.papertrading.domain.RiskAppetite
 import com.papertrading.domain.Tier
@@ -93,16 +95,31 @@ class Screenshots {
         t = scene.frames(t, 1200)
         scene.save("league", t)
 
-        t = scene.tap(w * 0.75f, 180 * density, t) // "Live trades" toggle.
+        // League view toggle: My league | All-time | Live (thirds of the width).
+        t = scene.tap(w / 2f, 180 * density, t)
+        t = scene.frames(t, 1200)
+        scene.save("league-alltime", t)
+        t = scene.tap(w * 5 / 6f, 180 * density, t)
         Thread.sleep(1500)
         t = scene.frames(t, 1200)
         scene.save("league-live", t)
+        t = scene.tap(w / 6f, 180 * density, t)
+        t = scene.frames(t, 800)
+        // League picker: tap the third badge (Gold) to browse it.
+        t = scene.tap(222 * density, 262 * density, t)
+        Thread.sleep(2500)
+        t = scene.frames(t, 1500)
+        scene.save("league-browse", t)
         scene.close()
 
         val dialog = ImageComposeScene(w, h, Density(density)) {
             PaperTradingTheme {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-                    GameEventDialog(GameEvent.Promotion(Tier.GOLD, Progression.powerFor(Tier.GOLD)), onDismiss = {}, onStartNewRun = {})
+                    GameEventDialog(
+                        GameEvent.WeekFinished(LeagueResult(0, Tier.SILVER, 2, 30, 640, WeekOutcome.PROMOTED), Progression.powerFor(Tier.GOLD)),
+                        onDismiss = {},
+                        onStartNewRun = {},
+                    )
                 }
             }
         }

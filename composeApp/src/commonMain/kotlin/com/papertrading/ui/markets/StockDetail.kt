@@ -49,7 +49,7 @@ import com.papertrading.domain.TradeSide
 import com.papertrading.domain.Progression
 import com.papertrading.ui.components.LiveDot
 import com.papertrading.ui.live.FeedRow
-import com.papertrading.ui.live.canCopy
+import com.papertrading.ui.live.copyState
 import com.papertrading.ui.live.rememberNow
 import com.papertrading.ui.components.ChangePill
 import com.papertrading.ui.components.ConnectedToggleGroup
@@ -282,7 +282,8 @@ fun StockDetail(
                             item = item,
                             now = now,
                             onClick = { onOpenTrader(item.profile.id) },
-                            onCopy = if (canCopy(item, account)) ({ ticket = item.toTicketRequest() }) else null,
+                            copy = copyState(item, account),
+                            onCopy = { ticket = item.toTicketRequest() },
                         )
                     }
                 }

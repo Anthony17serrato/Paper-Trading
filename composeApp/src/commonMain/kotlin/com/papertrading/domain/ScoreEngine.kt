@@ -29,20 +29,22 @@ data class PerformanceStats(
     val worstTrade: Double,
 )
 
+/**
+ * The weekly leagues, lowest to highest. A player's league is their rank in the game and unlocks
+ * trading power (see [Progression]); it changes every Friday after the close (see [LeagueRules]).
+ */
 @Serializable
-enum class Tier(val label: String, val minRating: Int) {
-    BRONZE("Bronze", 0),
-    SILVER("Silver", 400),
-    GOLD("Gold", 520),
-    PLATINUM("Platinum", 640),
-    DIAMOND("Diamond", 760),
-    LEGEND("Legend", 860);
+enum class Tier(val label: String) {
+    BRONZE("Bronze"),
+    SILVER("Silver"),
+    GOLD("Gold"),
+    PLATINUM("Platinum"),
+    DIAMOND("Diamond"),
+    LEGEND("Legend");
 
     val next: Tier? get() = entries.getOrNull(ordinal + 1)
-
-    companion object {
-        fun forRating(rating: Int): Tier = entries.last { rating >= it.minRating }
-    }
+    val previous: Tier? get() = entries.getOrNull(ordinal - 1)
+    val leagueName: String get() = "$label League"
 }
 
 enum class RiskProfile(val label: String) {
@@ -74,7 +76,6 @@ data class RiskRewardScore(
     val reward: Int,
     val risk: Int,
     val consistency: Int,
-    val tier: Tier,
     val riskProfile: RiskProfile,
     /** 0..1 – how much of the rating is backed by data (ramps up with closed trades). */
     val confidence: Double,
@@ -84,13 +85,6 @@ data class RiskRewardScore(
 
     /** Reward per unit of risk; higher is better. */
     val rewardToRisk: Double get() = reward / max(risk, 5).toDouble()
-
-    /** Progress (0..1) from the current tier floor to the next tier. */
-    val tierProgress: Float
-        get() {
-            val next = tier.next ?: return 1f
-            return ((rating - tier.minRating).toFloat() / (next.minRating - tier.minRating)).coerceIn(0f, 1f)
-        }
 }
 
 object ScoreEngine {
@@ -104,6 +98,8 @@ object ScoreEngine {
         trades: List<Trade>,
         equityCurve: List<Double>,
         startingBalance: Double,
+        /** Closed trades for full confidence; fewer blend towards [BASELINE_RATING]. */
+        placementTrades: Int = PLACEMENT_TRADES,
     ): RiskRewardScore {
         val stats = stats(trades, equityCurve, startingBalance)
 
@@ -125,7 +121,7 @@ object ScoreEngine {
         val raw = 0.45 * reward * (1.0 - 0.5 * risk) +
             0.35 * consistency +
             0.20 * (1.0 - risk)
-        val confidence = min(1.0, stats.closedTrades / PLACEMENT_TRADES.toDouble())
+        val confidence = min(1.0, stats.closedTrades / placementTrades.toDouble())
         val baseline = BASELINE_RATING / 1000.0
         val rating = (1000 * (confidence * raw + (1 - confidence) * baseline)).roundToInt().coerceIn(0, 1000)
 
@@ -135,7 +131,6 @@ object ScoreEngine {
             reward = (reward * 100).roundToInt(),
             risk = riskInt,
             consistency = (consistency * 100).roundToInt(),
-            tier = Tier.forRating(rating),
             riskProfile = RiskProfile.forRisk(riskInt),
             confidence = confidence,
             stats = stats,

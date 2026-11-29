@@ -51,6 +51,11 @@ class RivalTradingEngine(
     private var job: Job? = null
     private var counter = 0L
 
+    /** Swaps in a different set of rivals (e.g. the AI of the league the player moved to). */
+    fun replaceRivals(rivals: List<Rival>) {
+        _rivals.value = rivals
+    }
+
     /** Permanently removes these AI traders from the league (see [LeaguePolicy]). */
     fun retire(ids: Set<String>) {
         if (ids.isEmpty()) return

@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -24,16 +25,19 @@ import kotlin.test.assertTrue
  * End-to-end test against the Firebase Auth + Realtime Database emulators with the real security
  * rules. Runs only when FIREBASE_EMULATOR_HOST is set, e.g.:
  *
- *     firebase emulators:exec --project demo-paper-league \
- *       "FIREBASE_EMULATOR_HOST=127.0.0.1 ./gradlew :composeApp:desktopTest --tests '*Emulator*'"
+ *     firebase emulators:exec --project demo-paper-league --only auth,database \
+ *       "FIREBASE_EMULATOR_HOST=127.0.0.1 ./gradlew --no-daemon :composeApp:desktopTest --tests '*Emulator*'"
  */
 class OnlineLeagueEmulatorTest {
     private val host: String? = System.getenv("FIREBASE_EMULATOR_HOST")
+    private val week = 2_900L
 
-    private fun card(name: String, handle: String, rating: Int, trades: List<RemoteTrade> = emptyList()) = RemotePlayer(
-        displayName = name, handle = handle, emoji = "🦊", rating = rating, tier = "SILVER",
-        closedTrades = 12, totalReturn = 0.042, equity = 10_420.0, updatedAt = System.currentTimeMillis(), trades = trades,
-    )
+    private fun card(name: String, handle: String, rating: Int, league: String = "SILVER", weeklyScore: Int = 500, trades: List<RemoteTrade> = emptyList()) =
+        RemotePlayer(
+            displayName = name, handle = handle, emoji = "🦊", rating = rating, tier = league, week = week,
+            weeklyScore = weeklyScore, weeklyClosed = 4, closedTrades = 12, totalReturn = 0.042, equity = 10_420.0,
+            updatedAt = System.currentTimeMillis(), joinedAt = 1, trades = trades,
+        )
 
     @Test
     fun twoDevicesShareTheLeagueAndRulesHold() = runBlocking {
@@ -49,36 +53,41 @@ class OnlineLeagueEmulatorTest {
             val bobSees = CopyOnWriteArrayList<Pair<String, RemoteTrade>>()
             scope.launch { bob.newTrades.collect { bobSees += it } }
             bob.start()
+            bob.watchLeague(week, "SILVER")
             withTimeout(20_000) { bob.status.first { it is OnlineStatus.Online } }
 
             val trade = RemoteTrade("t1", "NVDA", "BUY", 3, 140.5, System.currentTimeMillis(), pv = 10_000.0)
-            alice.publish(card("Alice Doe", "alice", 612, listOf(trade)))
+            alice.publish(card("Alice Doe", "alice", 612, trades = listOf(trade)))
             val aliceUid = assertNotNull(aliceSession).uid
 
-            // Bob's single stream delivers Alice's card and her new trade in real time.
-            val players = withTimeout(20_000) { bob.players.first { aliceUid in it } }
-            assertEquals(612, players.getValue(aliceUid).rating)
-            withTimeout(20_000) { while (bobSees.none { it.first == aliceUid && it.second.id == "t1" }) kotlinx.coroutines.delay(100) }
+            // Bob's single league-week stream delivers Alice's card and her new trade in real time.
+            val players = withTimeout(20_000) { bob.leaguePlayers.first { aliceUid in it } }
+            assertEquals(500, players.getValue(aliceUid).weeklyScore)
+            withTimeout(20_000) { while (bobSees.none { it.first == aliceUid && it.second.id == "t1" }) delay(100) }
 
-            // Updates propagate.
-            alice.publish(card("Alice Doe", "alice", 655, listOf(trade)))
-            withTimeout(20_000) { bob.players.first { it[aliceUid]?.rating == 655 } }
+            // Weekly score updates propagate; the all-time board sees her career rating.
+            alice.publish(card("Alice Doe", "alice", 655, weeklyScore = 580, trades = listOf(trade)))
+            withTimeout(20_000) { bob.leaguePlayers.first { it[aliceUid]?.weeklyScore == 580 } }
+            bob.refreshAllTime()
+            assertEquals(655, bob.allTimePlayers.value[aliceUid]?.rating)
 
-            // Security rules: out-of-range values are rejected.
-            val rejected = runCatching { alice.publish(card("Alice Doe", "alice", 5_000)) }
-            assertTrue(rejected.isFailure, "rating above 1000 must be rejected")
-            val badHandle = runCatching { alice.publish(card("Alice Doe", "Not A Handle!", 600)) }
-            assertTrue(badHandle.isFailure, "invalid handle must be rejected")
+            // Browsing: Alice moved up to Gold is readable with a one-off fetch.
+            alice.publish(card("Alice Doe", "alice", 700, league = "GOLD"))
+            assertEquals(700, bob.fetchLeague(week, "GOLD")[aliceUid]?.rating)
+
+            // Security rules: out-of-range values and malformed handles are rejected.
+            assertTrue(runCatching { alice.publish(card("Alice Doe", "alice", 5_000)) }.isFailure, "rating above 1000 must be rejected")
+            assertTrue(runCatching { alice.publish(card("Alice Doe", "Not A Handle!", 600)) }.isFailure, "invalid handle must be rejected")
 
             // A restarted device keeps its identity via the stored session.
             val aliceAgain = OnlineLeague(config, scope, { aliceSession }, { aliceSession = it })
-            aliceAgain.publish(card("Alice Doe", "alice", 700))
+            aliceAgain.publish(card("Alice Doe", "alice", 710, weeklyScore = 600))
             assertEquals(aliceUid, assertNotNull(aliceSession).uid)
-            withTimeout(20_000) { bob.players.first { it[aliceUid]?.rating == 700 } }
+            withTimeout(20_000) { bob.leaguePlayers.first { it[aliceUid]?.weeklyScore == 600 } }
 
-            // Deleting the profile removes the card.
-            aliceAgain.remove()
-            withTimeout(20_000) { bob.players.first { aliceUid !in it } }
+            // Deleting the profile removes the cards.
+            aliceAgain.remove(week, "SILVER")
+            withTimeout(20_000) { bob.leaguePlayers.first { aliceUid !in it } }
         } finally {
             scope.cancel()
         }

@@ -8,6 +8,7 @@ import com.papertrading.domain.RiskProfile
 import com.papertrading.domain.RiskRewardScore
 import com.papertrading.domain.Tier
 import com.papertrading.domain.TraderProfile
+import com.papertrading.domain.WeeklyScore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -18,10 +19,11 @@ class LeaguePolicyTest {
         rank = rank,
         profile = TraderProfile("${if (ai) "bot" else "user"}-$rank", "T$rank", "t$rank", Avatar("🦊", 0, 0f), createdAt = 0, isAi = ai),
         score = RiskRewardScore(
-            rating = 1000 - rank, reward = 50, risk = 20, consistency = 50, tier = Tier.GOLD,
+            rating = 1000 - rank, reward = 50, risk = 20, consistency = 50,
             riskProfile = RiskProfile.BALANCED, confidence = 1.0,
             stats = PerformanceStats(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, closedTrades, closedTrades * 2, 0.0, 0.0, 0.0, 0.0),
         ),
+        league = Tier.GOLD, weekly = WeeklyScore(0, 0.0, 0),
         equity = 10_000.0, startingBalance = 10_000.0, equityCurve = emptyList(), trades = emptyList(),
         positions = emptyList(), isCurrentUser = false,
     )

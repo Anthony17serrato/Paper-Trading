@@ -27,6 +27,7 @@ class ProgressionTest {
         startingBalance = start,
         cash = cash,
         positions = positions,
+        league = tier,
         peakTier = tier,
     )
 
@@ -91,20 +92,15 @@ class ProgressionTest {
         assertTrue(Progression.isBust(broke, emptyMap()))
         assertFalse(Progression.isBust(account(), emptyMap()))
 
-        val next = Progression.newRun(broke.copy(busted = true, peakTier = Tier.SILVER), finalEquity = 1_500.0, finalRating = 320, now = 99)
+        val next = Progression.newRun(broke.copy(busted = true, league = Tier.SILVER, peakTier = Tier.SILVER), finalEquity = 1_500.0, finalRating = 320, now = 99)
         assertEquals(2, next.runNumber)
         assertEquals(start, next.cash)
         assertEquals(Tier.BRONZE, next.peakTier)
+        assertEquals(Tier.BRONZE, next.league)
         assertFalse(next.busted)
         val archived = next.pastRuns.single()
         assertEquals(Tier.SILVER, archived.peakTier)
         assertTrue(archived.busted)
         assertEquals(-0.85, archived.totalReturn, 1e-9)
-    }
-
-    @Test
-    fun promotionOnlyWhenBeatingPeak() {
-        assertEquals(Tier.GOLD, Progression.promotion(account(Tier.SILVER), Tier.GOLD))
-        assertNull(Progression.promotion(account(Tier.GOLD), Tier.SILVER))
     }
 }

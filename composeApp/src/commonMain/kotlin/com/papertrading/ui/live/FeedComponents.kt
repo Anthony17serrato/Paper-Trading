@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -43,6 +44,7 @@ import com.papertrading.data.FeedItem
 import com.papertrading.domain.Progression
 import com.papertrading.domain.Account
 import com.papertrading.data.StockCatalog
+import com.papertrading.data.market.SymbolDirectory
 import com.papertrading.domain.TradeSide
 import com.papertrading.ui.components.TraderAvatar
 import com.papertrading.ui.theme.AppTheme
@@ -75,7 +77,8 @@ fun FeedRow(
     item: FeedItem,
     now: Long,
     onClick: () -> Unit,
-    onCopy: (() -> Unit)?,
+    copy: CopyState,
+    onCopy: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val market = AppTheme.marketColors
@@ -170,32 +173,54 @@ fun FeedRow(
                 color = if (fresh) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = if (fresh) FontWeight.Bold else FontWeight.Normal,
             )
-            if (onCopy != null) {
+            if (copy != CopyState.Hidden) {
                 Spacer(Modifier.height(4.dp))
+                val blocked = copy as? CopyState.Blocked
                 FilledTonalButton(
                     onClick = onCopy,
+                    enabled = blocked == null,
                     shapes = ButtonDefaults.shapes(),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier.height(32.dp),
                 ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Icon(
+                        if (blocked?.locked == true) Icons.Rounded.Lock else Icons.Rounded.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                    )
                     Spacer(Modifier.width(4.dp))
-                    Text("Copy", style = MaterialTheme.typography.labelMedium)
+                    Text(blocked?.reason ?: "Copy", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
             }
         }
     }
 }
 
+/** Whether the user can mirror a trade, and if not, why (shown on a disabled Copy button). */
+sealed interface CopyState {
+    data object Hidden : CopyState
+    data object Allowed : CopyState
+    /** [reason] is short: a league name for locked stocks, or "Not held" / "Run over". */
+    data class Blocked(val reason: String, val locked: Boolean) : CopyState
+}
+
 /**
- * Whether the user can mirror [item]: buys need the stock unlocked at their tier and an active run;
- * sells need a position in the symbol.
+ * Buys need the stock unlocked in the player's league and an active run; sells need a position in
+ * the symbol. Your own trades show no Copy button.
  */
-fun canCopy(item: FeedItem, account: Account): Boolean {
-    if (item.isCurrentUser) return false
+fun copyState(item: FeedItem, account: Account): CopyState {
+    if (item.isCurrentUser) return CopyState.Hidden
     return when (item.trade.side) {
-        TradeSide.BUY -> !account.busted && StockCatalog.bySymbol[item.trade.symbol]
-            ?.let { Progression.isUnlocked(it, Progression.power(account)) } == true
-        TradeSide.SELL -> account.position(item.trade.symbol) != null
+        TradeSide.BUY -> {
+            val stock = StockCatalog.bySymbol[item.trade.symbol] ?: SymbolDirectory.bySymbol[item.trade.symbol]?.toStock()
+            when {
+                account.busted -> CopyState.Blocked("Run over", locked = false)
+                stock == null -> CopyState.Allowed
+                !Progression.isUnlocked(stock, Progression.power(account)) ->
+                    CopyState.Blocked(Progression.unlockTier(stock).label, locked = true)
+                else -> CopyState.Allowed
+            }
+        }
+        TradeSide.SELL -> if (account.position(item.trade.symbol) != null) CopyState.Allowed else CopyState.Blocked("Not held", locked = false)
     }
 }

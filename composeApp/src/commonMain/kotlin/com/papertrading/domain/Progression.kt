@@ -14,9 +14,9 @@ data class TradingPower(
 )
 
 /**
- * The game layer: everyone starts every run with the same capital, and climbing the risk-adjusted
- * rankings unlocks more trading power (leverage, bigger positions, wilder stocks). Unlocks are
- * keyed to the *peak* tier of the current run, so a demotion never forces liquidation.
+ * The game layer: everyone starts every run with the same capital, and climbing the weekly
+ * leagues unlocks more trading power (leverage, bigger positions, wilder stocks). Power follows the
+ * *current* league, so a demotion takes it away (positions above the new limits get margin-called).
  */
 object Progression {
     const val STARTING_BALANCE = 10_000.0
@@ -36,7 +36,7 @@ object Progression {
         Tier.LEGEND -> TradingPower(tier, leverage = 4.0, maxPositionFraction = 1.5, maxVolatility = 1.0)
     }
 
-    fun power(account: Account): TradingPower = powerFor(account.peakTier)
+    fun power(account: Account): TradingPower = powerFor(account.league)
 
     fun isUnlocked(stock: Stock, power: TradingPower): Boolean = stock.volatility <= power.maxVolatility + 1e-9
 
@@ -64,10 +64,6 @@ object Progression {
         val byPosition = max(0.0, equity * power.maxPositionFraction - held)
         return ((minOf(byPower, byPosition) + 1e-6) / price).toInt()
     }
-
-    /** A promotion happens when the live tier beats the run's peak. */
-    fun promotion(account: Account, currentTier: Tier): Tier? =
-        currentTier.takeIf { it > account.peakTier }
 
     fun isBust(account: Account, prices: Map<String, Double>): Boolean =
         account.equity(prices) <= account.startingBalance * BUST_FRACTION
@@ -135,6 +131,9 @@ object Progression {
             equityHistory = listOf(EquityPoint(now, STARTING_BALANCE)),
             runNumber = account.runNumber + 1,
             runStartedAt = now,
+            league = Tier.BRONZE,
+            leagueWeek = LeagueCalendar.weekOf(now),
+            weekStartEquity = STARTING_BALANCE,
             peakTier = Tier.BRONZE,
             busted = false,
             pastRuns = account.pastRuns + summary,

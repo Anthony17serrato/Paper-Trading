@@ -1,0 +1,117 @@
+package com.papertrading.domain
+
+import kotlinx.serialization.Serializable
+
+/**
+ * League weeks end every **Friday at 21:00 UTC**, after the US market close (16:00 New York in
+ * winter, an hour after it in summer). Week `n` covers `[start(n), end(n))`.
+ */
+object LeagueCalendar {
+    const val WEEK_MILLIS = 7 * 86_400_000L
+
+    /** 1970-01-02 (a Friday) 21:00 UTC: the first boundary. */
+    private const val ANCHOR_MILLIS = 86_400_000L + 21 * 3_600_000L
+
+    fun weekOf(epochMillis: Long): Long = (epochMillis - ANCHOR_MILLIS).floorDiv(WEEK_MILLIS)
+
+    fun start(week: Long): Long = ANCHOR_MILLIS + week * WEEK_MILLIS
+
+    fun end(week: Long): Long = start(week + 1)
+}
+
+enum class WeekOutcome { PROMOTED, STAYED, DEMOTED }
+
+/** A finished league week, kept in the player's history. */
+@Serializable
+data class LeagueResult(
+    val week: Long,
+    val league: Tier,
+    val rank: Int,
+    val groupSize: Int,
+    val weeklyScore: Int,
+    val outcome: WeekOutcome,
+) {
+    val newLeague: Tier get() = LeagueRules.next(league, outcome)
+}
+
+/** Duolingo-style weekly leagues: groups of similar players, top move up, bottom move down. */
+object LeagueRules {
+    const val GROUP_SIZE = 30
+    const val PROMOTED_PER_GROUP = 5
+    const val DEMOTED_PER_GROUP = 5
+
+    /** Closed trades in a week before the weekly score counts (and promotion is possible). */
+    const val MIN_WEEKLY_TRADES = 3
+
+    fun inPromotionZone(rank: Int, league: Tier): Boolean = league.next != null && rank <= PROMOTED_PER_GROUP
+
+    fun inDemotionZone(rank: Int, groupSize: Int, league: Tier): Boolean =
+        league.previous != null && groupSize > PROMOTED_PER_GROUP + DEMOTED_PER_GROUP && rank > groupSize - DEMOTED_PER_GROUP
+
+    fun outcome(rank: Int, groupSize: Int, league: Tier, eligible: Boolean): WeekOutcome = when {
+        eligible && inPromotionZone(rank, league) -> WeekOutcome.PROMOTED
+        inDemotionZone(rank, groupSize, league) -> WeekOutcome.DEMOTED
+        else -> WeekOutcome.STAYED
+    }
+
+    fun next(league: Tier, outcome: WeekOutcome): Tier = when (outcome) {
+        WeekOutcome.PROMOTED -> league.next ?: league
+        WeekOutcome.DEMOTED -> league.previous ?: league
+        WeekOutcome.STAYED -> league
+    }
+}
+
+/** One player's standing for the week. */
+data class WeeklyScore(
+    /** 0..1000 risk-adjusted score for the week; 0 until [LeagueRules.MIN_WEEKLY_TRADES] closed trades. */
+    val points: Int,
+    val weeklyReturn: Double,
+    val closedTrades: Int,
+) {
+    val eligible: Boolean get() = closedTrades >= LeagueRules.MIN_WEEKLY_TRADES
+}
+
+object WeeklyScoring {
+    /**
+     * Scores [trades] made in a week, with [equityCurve] sampled during the week starting from
+     * [startEquity]. Uses the same risk-adjusted formula as the rating, fully weighted once the
+     * week has enough closed trades.
+     */
+    fun score(trades: List<Trade>, equityCurve: List<Double>, startEquity: Double): WeeklyScore {
+        val closed = trades.count { it.side == TradeSide.SELL }
+        val end = equityCurve.lastOrNull() ?: startEquity
+        val weeklyReturn = if (startEquity > 0) end / startEquity - 1 else 0.0
+        if (closed < LeagueRules.MIN_WEEKLY_TRADES) return WeeklyScore(0, weeklyReturn, closed)
+        val score = ScoreEngine.score(trades, equityCurve, startEquity, placementTrades = LeagueRules.MIN_WEEKLY_TRADES)
+        return WeeklyScore(score.rating, weeklyReturn, closed)
+    }
+
+    /** Weekly score of an account for [week], valuing open positions at [prices]. */
+    fun forAccount(account: Account, week: Long, prices: Map<String, Double>, now: Long): WeeklyScore {
+        val start = LeagueCalendar.start(week)
+        val end = minOf(LeagueCalendar.end(week), now + 1)
+        val trades = account.trades.filter { it.timestamp in start until end }
+        val startEquity = account.weekStartEquity.takeIf { it > 0 && account.leagueWeek == week }
+            ?: account.equityHistory.lastOrNull { it.timestamp < start }?.equity
+            ?: account.equityHistory.firstOrNull()?.equity
+            ?: account.startingBalance
+        val points = account.equityHistory.filter { it.timestamp in start until end }.map { it.equity }
+        val current = if (now < LeagueCalendar.end(week)) listOf(account.equity(prices)) else emptyList()
+        return score(trades, points + current, startEquity)
+    }
+}
+
+/** A member of a weekly group, for ranking. */
+data class GroupMember<T>(val item: T, val score: WeeklyScore)
+
+object LeagueStandings {
+    /** Ranks a group: eligible scores first (higher better), then weekly return. Ranks are 1-based. */
+    fun <T> rank(members: List<GroupMember<T>>): List<Pair<Int, GroupMember<T>>> =
+        members
+            .sortedWith(
+                compareByDescending<GroupMember<T>> { it.score.eligible }
+                    .thenByDescending { it.score.points }
+                    .thenByDescending { it.score.weeklyReturn },
+            )
+            .mapIndexed { i, m -> (i + 1) to m }
+}

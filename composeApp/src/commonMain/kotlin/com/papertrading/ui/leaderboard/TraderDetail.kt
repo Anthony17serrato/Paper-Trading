@@ -55,7 +55,6 @@ import com.papertrading.util.formatRelativeTime
 @Composable
 fun TraderDetail(
     entry: LeaderboardEntry,
-    totalTraders: Int,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
@@ -66,7 +65,7 @@ fun TraderDetail(
         contentWindowInsets = if (onBack == null) WindowInsets(0) else ScreenInsets,
         topBar = {
             TopAppBar(
-                title = { Text("#${entry.rank} of $totalTraders") },
+                title = { Text(entry.league.leagueName) },
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
@@ -85,7 +84,7 @@ fun TraderDetail(
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     MorphingBlob(
                         start = AppShapes.avatar(profile.avatar.shape),
-                        end = AppShapes.tier(entry.score.tier),
+                        end = AppShapes.tier(entry.league),
                         color = avatarColor(profile.avatar.hue),
                         modifier = Modifier.size(120.dp),
                         periodMillis = 3_200,
@@ -113,7 +112,7 @@ fun TraderDetail(
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (profile.isAi) AiBadge()
-                        TierChip(entry.score.tier, provisional = entry.score.isProvisional)
+                        TierChip(entry.league)
                         RiskChip(entry.score)
                         Text(
                             "Joined ${formatRelativeTime(profile.createdAt)}",
@@ -123,6 +122,7 @@ fun TraderDetail(
                     }
                 }
             }
+            item(key = "weekly") { WeeklyCard(entry) }
             item(key = "score") { ScoreBreakdownCard(entry.score) }
             item(key = "stats") { StatsGrid(entry) }
             item(key = "equity") {
@@ -279,6 +279,26 @@ private fun StatsGrid(entry: LeaderboardEntry) {
                     if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
+        }
+    }
+}
+
+/** This week's league standing for a trader. */
+@Composable
+private fun WeeklyCard(entry: LeaderboardEntry) {
+    val market = AppTheme.marketColors
+    SectionCard {
+        Text("This week", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile("Weekly score", if (entry.weekly.eligible) entry.weekly.points.toString() else "—", Modifier.weight(1f))
+            StatTile(
+                "Return",
+                entry.weekly.weeklyReturn.formatPercent(1),
+                Modifier.weight(1f),
+                valueColor = market.forChange(entry.weekly.weeklyReturn),
+            )
+            StatTile("Closed trades", entry.weekly.closedTrades.toString(), Modifier.weight(1f))
         }
     }
 }

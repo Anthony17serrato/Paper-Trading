@@ -2,6 +2,7 @@ package com.papertrading.data.remote
 
 import io.ktor.client.HttpClient
 import io.ktor.client.request.delete
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.prepareGet
@@ -46,6 +47,18 @@ class RealtimeDatabase(
             setBody(value.toString())
         }
         if (!response.status.isSuccess()) throw FirebaseException(describe(response.status.value, response.bodyAsText()))
+    }
+
+    /** One-off read of [path] with optional REST query [params]. */
+    suspend fun get(path: String, params: List<Pair<String, String>> = emptyList()): JsonElement {
+        val response = client.get("$baseUrl/$path.json") {
+            parameter("auth", idToken(false))
+            namespace?.let { parameter("ns", it) }
+            params.forEach { (k, v) -> parameter(k, v) }
+        }
+        val body = response.bodyAsText()
+        if (!response.status.isSuccess()) throw FirebaseException(describe(response.status.value, body))
+        return json.parseToJsonElement(body)
     }
 
     suspend fun delete(path: String) {

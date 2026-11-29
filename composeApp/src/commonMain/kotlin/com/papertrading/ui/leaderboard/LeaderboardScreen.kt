@@ -50,6 +50,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.papertrading.AppGraph
+import com.papertrading.util.formatPercent
+import com.papertrading.util.formatCountdown
+import com.papertrading.ui.live.copyState
+import com.papertrading.ui.components.TierBadge
+import com.papertrading.ui.components.SectionCard
+import com.papertrading.domain.Tier
+import com.papertrading.domain.LeagueRules
+import com.papertrading.data.LeagueZone
+import com.papertrading.data.LeagueGroup
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.lazy.LazyRow
 import com.papertrading.PlatformBackHandler
 import com.papertrading.data.FeedItem
 import com.papertrading.data.LeaderboardEntry
@@ -63,18 +74,17 @@ import com.papertrading.ui.components.ScreenInsets
 import com.papertrading.ui.components.TierChip
 import com.papertrading.ui.components.TraderAvatar
 import com.papertrading.ui.live.FeedRow
-import com.papertrading.ui.live.canCopy
 import com.papertrading.ui.live.rememberNow
 import com.papertrading.ui.theme.AppTheme
 import com.papertrading.ui.theme.color
 import com.papertrading.ui.theme.containerColor
 
-/** The two views of the league: who's winning, and what they're doing right now. */
-enum class LeagueView(val label: String) { RANKINGS("Rankings"), LIVE("Live trades") }
+/** League tab views: this week's group, the all-time board, and live trades. */
+enum class LeagueView(val label: String) { WEEKLY("My league"), ALL_TIME("All-time"), LIVE("Live") }
 
 /**
- * League = rankings + live trades, one toggle apart. Side-by-side with the trader's page on wide
- * windows; push/pop on phones.
+ * League tab: your weekly league (and any other league to browse), the all-time board, and live
+ * trades. Side-by-side with the trader's page on wide windows; push/pop on phones.
  */
 @Composable
 fun LeagueScreen(
@@ -85,23 +95,52 @@ fun LeagueScreen(
     onCopy: (FeedItem) -> Unit,
 ) {
     val entries by graph.leaderboard.entries.collectAsState()
+    val myGroup by graph.leaderboard.myGroup.collectAsState()
+    var browsing by rememberSaveable { mutableStateOf<Tier?>(null) }
+    val browsedGroup by produceState<LeagueGroup?>(null, browsing) {
+        val league = browsing ?: return@produceState
+        graph.leaderboard.browse(league).collect { value = it }
+    }
     val motion = MaterialTheme.motionScheme
+
+    // Find a trader wherever they were tapped: all-time board first (career rank), then groups.
+    fun find(id: String?): LeaderboardEntry? = id?.let { traderId ->
+        entries.firstOrNull { it.profile.id == traderId }
+            ?: myGroup?.members?.firstOrNull { it.profile.id == traderId }
+            ?: browsedGroup?.members?.firstOrNull { it.profile.id == traderId }
+    }
+
+    val list: @Composable (String?, Modifier) -> Unit = { selectedId, modifier ->
+        LeagueList(
+            graph = graph,
+            account = account,
+            entries = entries,
+            myGroup = myGroup,
+            browsing = browsing,
+            browsedGroup = browsedGroup,
+            onBrowse = { browsing = it },
+            selectedId = selectedId,
+            onSelect = onSelect,
+            onCopy = onCopy,
+            modifier = modifier,
+        )
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val twoPane = maxWidth >= 760.dp
         if (twoPane) {
             val listWidth = (maxWidth * 0.45f).coerceIn(360.dp, 520.dp)
-            val selected = entries.firstOrNull { it.profile.id == selectedTraderId } ?: entries.firstOrNull()
+            val selected = find(selectedTraderId) ?: myGroup?.members?.firstOrNull()
             Row(Modifier.fillMaxSize()) {
-                LeagueList(graph, account, entries, selected?.profile?.id, onSelect, onCopy, Modifier.width(listWidth).fillMaxHeight())
+                list(selected?.profile?.id, Modifier.width(listWidth).fillMaxHeight())
                 Box(Modifier.weight(1f).fillMaxHeight().padding(top = 8.dp, end = 8.dp, bottom = 8.dp)) {
                     AnimatedContent(
                         targetState = selected?.profile?.id,
                         transitionSpec = { fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec()) },
                         label = "trader",
                     ) { id ->
-                        entries.firstOrNull { it.profile.id == id }?.let {
-                            TraderDetail(it, totalTraders = entries.size, onBack = null, modifier = Modifier.clip(MaterialTheme.shapes.extraLarge))
+                        find(id)?.let {
+                            TraderDetail(it, onBack = null, modifier = Modifier.clip(MaterialTheme.shapes.extraLarge))
                         }
                     }
                 }
@@ -118,11 +157,11 @@ fun LeagueScreen(
                 },
                 label = "league",
             ) { id ->
-                val entry = id?.let { traderId -> entries.firstOrNull { it.profile.id == traderId } }
+                val entry = find(id)
                 if (entry == null) {
-                    LeagueList(graph, account, entries, null, onSelect, onCopy, Modifier.fillMaxSize())
+                    list(null, Modifier.fillMaxSize())
                 } else {
-                    TraderDetail(entry, totalTraders = entries.size, onBack = { onSelect(null) })
+                    TraderDetail(entry, onBack = { onSelect(null) })
                 }
             }
         }
@@ -134,47 +173,52 @@ private fun LeagueList(
     graph: AppGraph,
     account: Account,
     entries: List<LeaderboardEntry>,
+    myGroup: LeagueGroup?,
+    browsing: Tier?,
+    browsedGroup: LeagueGroup?,
+    onBrowse: (Tier?) -> Unit,
     selectedId: String?,
     onSelect: (String) -> Unit,
     onCopy: (FeedItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var view by rememberSaveable { mutableStateOf(LeagueView.RANKINGS) }
+    var view by rememberSaveable { mutableStateOf(LeagueView.WEEKLY) }
     var humansOnly by rememberSaveable { mutableStateOf(false) }
-    var topTenOnly by rememberSaveable { mutableStateOf(true) }
     val feed by graph.leaderboard.feed.collectAsState()
     val now by rememberNow()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val me = entries.firstOrNull { it.isCurrentUser }
     val onlineStatus by graph.online.status.collectAsState()
+    val shownLeague = browsing ?: account.league
+    val group = if (browsing == null || browsing == account.league) myGroup else browsedGroup
 
     val ranked = entries.filter { !humansOnly || !it.profile.isAi }
     val showPodium = !humansOnly && ranked.size >= 3
-    val trades = feed.filter { !topTenOnly || it.rank <= 10 }
 
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = ScreenInsets,
         topBar = {
             LargeFlexibleTopAppBar(
-                title = { Text("League") },
+                title = { Text(account.league.leagueName) },
                 subtitle = {
                     val scope = when (onlineStatus) {
-                        is OnlineStatus.Online -> "global league"
+                        is OnlineStatus.Online -> "online"
                         OnlineStatus.Connecting -> "connecting…"
                         is OnlineStatus.Error -> "offline"
                         OnlineStatus.Disabled -> "on this device"
                     }
-                    Text(if (me != null) "You're #${me.rank} of ${entries.size} · $scope" else "Ranked by risk-adjusted score")
+                    val me = myGroup?.me
+                    Text(
+                        if (me != null) "#${me.rank} of ${myGroup.size} · ends in ${formatCountdown(myGroup.endsAt - now)}"
+                        else "Weekly leagues · $scope",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 },
                 scrollBehavior = scrollBehavior,
             )
         },
     ) { padding ->
-        if (entries.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { LoadingIndicator() }
-            return@Scaffold
-        }
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "view") {
                 ConnectedToggleGroup(
@@ -186,34 +230,55 @@ private fun LeagueList(
                     showCheck = false,
                 )
             }
-            item(key = "filter-${view.name}") {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    when (view) {
-                        LeagueView.RANKINGS -> FilterChip(
-                            selected = humansOnly,
-                            onClick = { humansOnly = !humansOnly },
-                            label = { Text("Humans only") },
-                        )
-                        LeagueView.LIVE -> {
-                            LiveDot()
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                if (topTenOnly) "Trades from the top 10" else "Every trade in the league",
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.weight(1f),
-                            )
-                            FilterChip(selected = topTenOnly, onClick = { topTenOnly = !topTenOnly }, label = { Text("Top 10") })
+            when (view) {
+                LeagueView.WEEKLY -> {
+                    item(key = "picker") {
+                        LeaguePicker(selected = shownLeague, mine = account.league, onSelect = { onBrowse(if (it == account.league) null else it) })
+                    }
+                    item(key = "header-${shownLeague.name}") {
+                        LeagueHeader(shownLeague, group, isMine = shownLeague == account.league, now = now)
+                    }
+                    if (group == null || group.league != shownLeague) {
+                        item(key = "loading") {
+                            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                        }
+                    } else {
+                        group.members.forEach { entry ->
+                            val zone = group.zone(entry.rank)
+                            if (entry.rank == LeagueRules.PROMOTED_PER_GROUP + 1 && group.league.next != null) {
+                                item(key = "promo-line") { ZoneDivider("Promotion zone ↑", AppTheme.marketColors.gain) }
+                            }
+                            if (entry.rank == group.size - LeagueRules.DEMOTED_PER_GROUP + 1 && zone == LeagueZone.DEMOTION) {
+                                item(key = "demo-line") { ZoneDivider("Demotion zone ↓", AppTheme.marketColors.loss) }
+                            }
+                            item(key = "w-" + entry.profile.id) {
+                                WeeklyRow(entry, zone, entry.profile.id == selectedId, { onSelect(entry.profile.id) }, Modifier.animateItem())
+                            }
                         }
                     }
                 }
-            }
-            when (view) {
-                LeagueView.RANKINGS -> {
+                LeagueView.ALL_TIME -> {
+                    item(key = "all-time-filter") {
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Career rating across every league",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            FilterChip(selected = humansOnly, onClick = { humansOnly = !humansOnly }, label = { Text("Humans only") })
+                        }
+                    }
+                    if (entries.isEmpty()) {
+                        item(key = "loading") {
+                            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                        }
+                    }
                     if (showPodium) {
                         item(key = "podium") { Podium(ranked.take(3), onSelect, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
                     }
                     val rows = if (showPodium) ranked.drop(3) else ranked
-                    if (rows.isEmpty() && !showPodium) {
+                    if (rows.isEmpty() && !showPodium && entries.isNotEmpty()) {
                         item(key = "empty") {
                             Text(
                                 "No human traders here yet. AI profiles fill the league until real users arrive.",
@@ -223,12 +288,19 @@ private fun LeagueList(
                             )
                         }
                     }
-                    items(rows, key = { it.profile.id }) { entry ->
+                    items(rows, key = { "a-" + it.profile.id }) { entry ->
                         LeaderRow(entry, entry.profile.id == selectedId, { onSelect(entry.profile.id) }, Modifier.animateItem())
                     }
                 }
                 LeagueView.LIVE -> {
-                    if (trades.isEmpty()) {
+                    item(key = "live-caption") {
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            LiveDot()
+                            Spacer(Modifier.width(8.dp))
+                            Text("Trades in your league, ranked", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                    if (feed.isEmpty()) {
                         item(key = "waiting") {
                             Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 LoadingIndicator()
@@ -241,17 +313,161 @@ private fun LeagueList(
                             }
                         }
                     }
-                    items(trades, key = { it.id }) { item ->
+                    items(feed, key = { it.id }) { item ->
                         FeedRow(
                             item = item,
                             now = now,
                             onClick = { onSelect(item.profile.id) },
-                            onCopy = if (canCopy(item, account)) ({ onCopy(item) }) else null,
+                            copy = copyState(item, account),
+                            onCopy = { onCopy(item) },
                             modifier = Modifier.animateItem(),
                         )
                     }
                 }
             }
+        }
+    }
+}
+
+/** Six league badges; tap one to browse it. Yours is marked. */
+@Composable
+private fun LeaguePicker(selected: Tier, mine: Tier, onSelect: (Tier) -> Unit) {
+    val dark = AppTheme.isDark
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(Tier.entries) { league ->
+            val isSelected = league == selected
+            Column(
+                Modifier
+                    .clip(MaterialTheme.shapes.large)
+                    .background(if (isSelected) league.containerColor(dark) else Color.Transparent)
+                    .clickable { onSelect(league) }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                TierBadge(league, size = if (isSelected) 44.dp else 36.dp)
+                Spacer(Modifier.height(4.dp))
+                Text(league.label, style = MaterialTheme.typography.labelMedium, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
+                Text(
+                    if (league == mine) "You" else " ",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = league.color(dark),
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+/** Rules and countdown for the shown league; your standing when it's yours. */
+@Composable
+private fun LeagueHeader(league: Tier, group: LeagueGroup?, isMine: Boolean, now: Long) {
+    val market = AppTheme.marketColors
+    SectionCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp), padding = 16.dp) {
+        Text(league.leagueName, style = MaterialTheme.typography.titleLarge)
+        val rules = buildList {
+            if (league.next != null) add("Top ${LeagueRules.PROMOTED_PER_GROUP} move up")
+            if (league.previous != null) add("bottom ${LeagueRules.DEMOTED_PER_GROUP} move down")
+            add("Friday after the close")
+        }.joinToString(" · ")
+        Text(rules, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val me = group?.me
+        if (isMine && group != null && me != null) {
+            Spacer(Modifier.height(10.dp))
+            val zone = group.zone(me.rank)
+            val (text, color) = when {
+                !me.weekly.eligible -> "Close ${LeagueRules.MIN_WEEKLY_TRADES - me.weekly.closedTrades} more trade(s) this week to score" to MaterialTheme.colorScheme.onSurfaceVariant
+                zone == LeagueZone.PROMOTION -> "You're in the promotion zone: on track for ${league.next?.leagueName}" to market.gain
+                zone == LeagueZone.DEMOTION -> "You're in the demotion zone: climb to stay in ${league.leagueName}" to market.loss
+                else -> "Safe for now. Top ${LeagueRules.PROMOTED_PER_GROUP} move up" to MaterialTheme.colorScheme.onSurface
+            }
+            Text(text, style = MaterialTheme.typography.titleSmall, color = color)
+            Text(
+                "Ends in ${formatCountdown(group.endsAt - now)}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else if (!isMine) {
+            Spacer(Modifier.height(6.dp))
+            Text("Browsing", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ZoneDivider(label: String, color: Color) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).height(1.dp).background(color.copy(alpha = 0.5f)))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = color, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp))
+        Box(Modifier.weight(1f).height(1.dp).background(color.copy(alpha = 0.5f)))
+    }
+}
+
+/** A row in a weekly group: rank, player, this week's return and weekly score. */
+@Composable
+private fun WeeklyRow(entry: LeaderboardEntry, zone: LeagueZone, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val market = AppTheme.marketColors
+    val background = when {
+        entry.isCurrentUser -> MaterialTheme.colorScheme.primaryContainer
+        selected -> MaterialTheme.colorScheme.secondaryContainer
+        else -> Color.Transparent
+    }
+    val rankColor = when (zone) {
+        LeagueZone.PROMOTION -> market.gain
+        LeagueZone.DEMOTION -> market.loss
+        LeagueZone.SAFE -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(background)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "${entry.rank}",
+            style = MaterialTheme.typography.titleMedium,
+            color = rankColor,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.width(32.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        TraderAvatar(entry.profile.avatar, size = 44.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (entry.isCurrentUser) "You" else entry.profile.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (entry.profile.isAi) {
+                    Spacer(Modifier.width(6.dp))
+                    AiBadge()
+                }
+            }
+            Text(
+                if (entry.weekly.eligible) "${entry.weekly.weeklyReturn.formatPercent(1)} this week · ${entry.weekly.closedTrades} trades"
+                else "${entry.weekly.closedTrades}/${LeagueRules.MIN_WEEKLY_TRADES} trades to score",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                if (entry.weekly.eligible) entry.weekly.points.toString() else "—",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Black,
+            )
+            Text("pts", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -265,7 +481,7 @@ private fun Podium(top: List<LeaderboardEntry>, onSelect: (String) -> Unit, modi
         order.forEach { index ->
             val entry = top[index]
             val dark = AppTheme.isDark
-            val tierColor = entry.score.tier.color(dark)
+            val tierColor = entry.league.color(dark)
             Column(
                 Modifier.weight(1f).clip(MaterialTheme.shapes.large).clickable { onSelect(entry.profile.id) },
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -276,7 +492,7 @@ private fun Podium(top: List<LeaderboardEntry>, onSelect: (String) -> Unit, modi
                         MorphingBlob(
                             start = MaterialShapes.Sunny,
                             end = MaterialShapes.SoftBurst,
-                            color = entry.score.tier.containerColor(dark),
+                            color = entry.league.containerColor(dark),
                             modifier = Modifier.size(avatarSize + 28.dp),
                         )
                     }
@@ -369,7 +585,7 @@ private fun LeaderRow(entry: LeaderboardEntry, selected: Boolean, onClick: () ->
                 }
             }
             Spacer(Modifier.height(4.dp))
-            TierChip(entry.score.tier, provisional = entry.score.isProvisional)
+            TierChip(entry.league)
         }
         Text(entry.score.rating.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
     }

@@ -222,8 +222,7 @@ private fun MiniBar(fraction: Float, color: Color) {
 /** Circular gauge for the 0..1000 rating, with the tier colour and an animated sweep. */
 @Composable
 fun RatingDial(score: RiskRewardScore, modifier: Modifier = Modifier, size: Dp = 156.dp) {
-    val dark = AppTheme.isDark
-    val tierColor = score.tier.color(dark)
+    val tierColor = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     val sweep by animateFloatAsState(score.rating / 1000f, MaterialTheme.motionScheme.slowSpatialSpec(), label = "dial")
     val shownRating by animateIntAsState(score.rating, label = "rating")
@@ -242,7 +241,7 @@ fun RatingDial(score: RiskRewardScore, modifier: Modifier = Modifier, size: Dp =
                 fontWeight = FontWeight.Black,
             )
             Text(
-                if (score.isProvisional) "Placement" else score.tier.label,
+                if (score.isProvisional) "Placement" else "career rating",
                 style = MaterialTheme.typography.labelLarge,
                 color = tierColor,
             )

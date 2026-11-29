@@ -3,7 +3,6 @@ package com.papertrading
 import com.papertrading.data.CompetitorGenerator
 import com.papertrading.domain.RiskProfile
 import com.papertrading.domain.ScoreEngine
-import com.papertrading.domain.Tier
 import com.papertrading.domain.Trade
 import com.papertrading.domain.TradeSide
 import kotlin.test.Test
@@ -35,7 +34,6 @@ class ScoreEngineTest {
         val score = ScoreEngine.score(emptyList(), emptyList(), 100_000.0)
         assertEquals(ScoreEngine.BASELINE_RATING, score.rating)
         assertTrue(score.isProvisional)
-        assertEquals(Tier.BRONZE, score.tier)
     }
 
     @Test
@@ -78,11 +76,12 @@ class ScoreEngineTest {
     }
 
     @Test
-    fun competitorLeagueSpansSeveralTiersAndRiskProfiles() {
+    fun aiPopulationSpansRatingsAndRiskProfiles() {
         val scores = CompetitorGenerator.generate(now = 1_800_000_000_000L).map { it.account }.map { account ->
             ScoreEngine.score(account.trades, account.equityHistory.map { it.equity }, account.startingBalance)
         }
-        assertTrue(scores.map { it.tier }.toSet().size >= 3, "tiers=${scores.map { it.tier }}")
+        val ratings = scores.map { it.rating }
+        assertTrue(ratings.max() - ratings.min() > 300, "ratings=${ratings.sorted()}")
         assertTrue(scores.map { it.riskProfile }.toSet().size >= 3, "profiles=${scores.map { it.riskProfile }}")
     }
 }

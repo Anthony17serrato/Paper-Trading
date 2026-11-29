@@ -2,6 +2,8 @@ package com.papertrading.data
 
 import com.papertrading.data.remote.FirebaseSession
 import com.papertrading.domain.Account
+import com.papertrading.domain.LeagueCalendar
+import com.papertrading.domain.LeagueResult
 import com.papertrading.domain.Progression
 import com.papertrading.domain.ScoreEngine
 import com.papertrading.domain.Tier
@@ -37,8 +39,8 @@ import kotlin.random.Random
 
 /** Moments in the game worth interrupting the player for. */
 sealed interface GameEvent {
-    /** Reached a new peak tier this run; [power] is what's now unlocked. */
-    data class Promotion(val tier: Tier, val power: TradingPower) : GameEvent
+    /** A league week finished: promoted, stayed or demoted. [power] is the trading power from now on. */
+    data class WeekFinished(val result: LeagueResult, val power: TradingPower) : GameEvent
     /** A leveraged account breached maintenance and these positions were sold. */
     data class MarginCall(val sold: List<Trade>) : GameEvent
     /** Equity collapsed; the run is over. */
@@ -160,6 +162,8 @@ class TradingRepository(
             cash = startingBalance,
             equityHistory = listOf(EquityPoint(now, startingBalance)),
             runStartedAt = now,
+            leagueWeek = LeagueCalendar.weekOf(now),
+            weekStartEquity = startingBalance,
         )
         state.update { (it ?: PersistedState()).copy(account = account) }
     }
@@ -233,16 +237,37 @@ class TradingRepository(
                     forcedSales += sold
                     events += GameEvent.MarginCall(sold)
                 }
-                Progression.promotion(account, currentScore(account, prices).tier)?.let { tier ->
-                    account = account.copy(peakTier = tier)
-                    events += GameEvent.Promotion(tier, Progression.powerFor(tier))
-                }
             }
             if (account === s.account) s else s.copy(account = account)
         }
         val userId = state.value?.account?.profile?.id
         if (userId != null) forcedSales.forEach { _tradeEvents.tryEmit(TradeEvent(userId, it)) }
         events.forEach { _gameEvents.tryEmit(it) }
+    }
+
+    /**
+     * Applies finished league weeks (computed by the leaderboard from final group standings) and
+     * moves the account into [currentWeek] with [weekStartEquity] as the new weekly baseline.
+     */
+    fun completeWeeks(results: List<LeagueResult>, currentWeek: Long, weekStartEquity: Double) {
+        var finished: Account? = null
+        state.update { s ->
+            val account = s?.account ?: return@update s
+            if (account.leagueWeek >= currentWeek) return@update s
+            val league = results.lastOrNull()?.newLeague ?: account.league
+            val updated = account.copy(
+                league = league,
+                peakTier = maxOf(account.peakTier, league),
+                leagueWeek = currentWeek,
+                weekStartEquity = weekStartEquity,
+                leagueHistory = (account.leagueHistory + results).takeLast(MAX_LEAGUE_HISTORY),
+            )
+            finished = updated
+            s.copy(account = updated)
+        }
+        // Celebrate (or commiserate) the most recent finished week the player took part in.
+        val account = finished ?: return
+        results.lastOrNull()?.let { _gameEvents.tryEmit(GameEvent.WeekFinished(it, Progression.powerFor(account.league))) }
     }
 
     /** Clears the last game event so it isn't shown again (the flow replays one event). */
@@ -276,6 +301,7 @@ class TradingRepository(
     private companion object {
         const val EQUITY_SAMPLE_MILLIS = 10_000L
         const val RULES_CHECK_MILLIS = 2_000L
+        const val MAX_LEAGUE_HISTORY = 52
         const val MAX_EQUITY_POINTS = 1_000
     }
 }

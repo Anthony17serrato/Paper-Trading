@@ -20,7 +20,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -38,11 +37,14 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.papertrading.AppGraph
-import com.papertrading.data.LeaderboardEntry
+import com.papertrading.util.formatCountdown
+import com.papertrading.ui.live.rememberNow
+import com.papertrading.domain.LeagueRules
+import com.papertrading.data.LeagueZone
+import com.papertrading.data.LeagueGroup
 import com.papertrading.domain.Account
 import com.papertrading.domain.Progression
 import com.papertrading.domain.Quote
-import com.papertrading.domain.ScoreEngine
 import com.papertrading.ui.components.ChangePill
 import com.papertrading.ui.components.LineChart
 import com.papertrading.ui.components.RollingText
@@ -74,8 +76,7 @@ fun HomeScreen(
     onStartTrading: () -> Unit,
 ) {
     val quotes by graph.market.quotes.collectAsState()
-    val entries by graph.leaderboard.entries.collectAsState()
-    val me = entries.firstOrNull { it.isCurrentUser }
+    val group by graph.leaderboard.myGroup.collectAsState()
     val prices = quotes.mapValues { it.value.price }
     val equity = account.equity(prices)
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -120,7 +121,7 @@ fun HomeScreen(
                 }
             }
             item(key = "money", span = StaggeredGridItemSpan.FullLine) { MoneyCard(account, equity, Progression.buyingPower(account, prices)) }
-            item(key = "rank") { RankCard(account, me, entries.size, onOpenLeague) }
+            item(key = "rank") { RankCard(account, group, onOpenLeague) }
             item(key = "holdings") { HoldingsCard(account, quotes, onOpenStock, onStartTrading) }
         }
     }
@@ -165,49 +166,60 @@ private fun MoneyCard(account: Account, equity: Double, buyingPower: Double) {
     }
 }
 
-/** Rank and the trading power it unlocks, with progress to the next unlock. */
+/** Your league this week: rank, zone, countdown, and the trading power the league unlocks. */
 @Composable
-private fun RankCard(account: Account, me: LeaderboardEntry?, totalTraders: Int, onClick: () -> Unit) {
+private fun RankCard(account: Account, group: LeagueGroup?, onClick: () -> Unit) {
     val dark = AppTheme.isDark
+    val market = AppTheme.marketColors
+    val league = account.league
     val power = Progression.power(account)
-    val next = account.peakTier.next
-    val score = me?.score
+    val me = group?.me
+    val now by rememberNow()
     SectionCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TierBadge(account.peakTier, size = 56.dp)
+            TierBadge(league, size = 56.dp)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
+                Text("${league.leagueName} · this week", style = MaterialTheme.typography.titleSmall, color = league.color(dark))
                 Text(
-                    if (me != null) "#${me.rank} of $totalTraders" else "Ranking…",
+                    if (me != null) "#${me.rank} of ${group.size}" else "Placing you…",
                     style = MaterialTheme.typography.headlineMedium,
                 )
+            }
+            if (group != null) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(formatCountdown(group.endsAt - now), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("left", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (me != null) {
+            Spacer(Modifier.height(12.dp))
+            val zone = group.zone(me.rank)
+            val (status, color) = when {
+                !me.weekly.eligible ->
+                    "Close ${LeagueRules.MIN_WEEKLY_TRADES - me.weekly.closedTrades} more trade(s) this week to score" to MaterialTheme.colorScheme.onSurfaceVariant
+                zone == LeagueZone.PROMOTION -> "Promotion zone: on track for ${league.next?.leagueName}" to market.gain
+                zone == LeagueZone.DEMOTION -> "Demotion zone: climb out before Friday" to market.loss
+                else -> "Safe. Top ${LeagueRules.PROMOTED_PER_GROUP} move up on Friday" to MaterialTheme.colorScheme.onSurface
+            }
+            Text(status, style = MaterialTheme.typography.titleSmall, color = color)
+            if (me.weekly.eligible) {
                 Text(
-                    "${account.peakTier.label} · ${score?.rating ?: "—"} rating",
-                    style = MaterialTheme.typography.bodyMedium,
+                    "${me.weekly.points} pts · ${me.weekly.weeklyReturn.formatPercent(1)} this week",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         Text(
             "${power.leverageLabel()} buying power · ${power.maxPositionFraction.formatPercent(0, showSign = false)} max position · ${power.unlockedStocks()} stocks",
             style = MaterialTheme.typography.labelLarge,
         )
-        if (next != null) {
-            val rating = score?.rating ?: 0
-            val progress = when {
-                score?.isProvisional == true -> score.stats.closedTrades / ScoreEngine.PLACEMENT_TRADES.toFloat()
-                else -> ((rating - account.peakTier.minRating).toFloat() / (next.minRating - account.peakTier.minRating)).coerceIn(0f, 1f)
-            }
-            Spacer(Modifier.height(12.dp))
-            LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = next.color(dark))
-            Spacer(Modifier.height(8.dp))
+        league.next?.let { next ->
             Text(
-                if (score?.isProvisional == true) {
-                    "Close ${ScoreEngine.PLACEMENT_TRADES - score.stats.closedTrades} more trades to get ranked"
-                } else {
-                    "${(next.minRating - rating).coerceAtLeast(0)} pts to ${next.label}: ${nextUnlockSummary(power, Progression.powerFor(next))}"
-                },
+                "${next.leagueName} unlocks ${nextUnlockSummary(power, Progression.powerFor(next))}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

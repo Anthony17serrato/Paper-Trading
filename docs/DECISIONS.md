@@ -102,3 +102,37 @@ Requiring Alpaca keys before search worked was too much friction ("Take-two" fou
   simulated from its reference price. After 5 failures in a row the app backs off for 10 minutes.
 - **Unlocks:** volatility is measured from real daily closes, or estimated from market cap until then.
 - **Alpaca** stays the optional real-time upgrade.
+
+### 14. Duolingo-style weekly leagues replace rating tiers
+The owner wanted weekly leagues: groups of similar performers moving up and down every week. Two
+ladders (rating tiers *and* leagues) would confuse players, so **leagues replace tiers**.
+
+**How weeks work:**
+- The league is the rank, and it unlocks trading power. Power follows the *current* league, which
+  supersedes "peak tier" from #5. Demotion is a real stake.
+- Players are ranked inside a **group of 30** by a **risk-adjusted weekly score**: `ScoreEngine` on
+  the week's trades, fully weighted from 3 closed trades. Weekly return % was rejected because it
+  rewards all-in bets.
+- **Every Friday at 21:00 UTC:** the top 5 move up and the bottom 5 move down.
+- Ineligible players can't be promoted. Missed weeks are settled as inactive (capped at 8).
+
+**AI population:**
+- 174 stable AI traders (29 per league), stronger in higher leagues.
+- Their trades sit on absolute 12-hour slots since a fixed career start, so every device and every
+  launch agrees on past weekly results.
+- Only the player's league's AI trade live.
+
+**Without server code (Spark):**
+- Each device publishes `leagues/{week}/{league}/{uid}` and streams only its own league-week.
+- Real players take seats from AI. Big leagues split into groups by join order.
+- Each device settles its own week from the final standings it can see. That's trusted, like
+  scoring (#12).
+
+**The all-time board stays:** the owner asked that top performers remain easy to see. It ranks
+career rating across all leagues and is read with a one-off request every 5 minutes.
+
+### 15. Copy is always visible, with a reason when blocked
+A hidden Copy button looked like a bug. Copy now always shows (except on your own trades). When
+blocked, it's disabled and labelled: a lock and the unlocking league for locked stocks, "Not held"
+for sells of stocks you don't own, "Run over" when busted.
+

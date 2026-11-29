@@ -39,7 +39,8 @@ class AppGraph private constructor(storageDirectory: String) {
             trading.updateSettings { s -> if (s.watchlist.any { it.symbol == watched.symbol }) s else s.copy(watchlist = s.watchlist + watched) }
         },
     )
-    private val rivals = RivalTradingEngine(CompetitorGenerator.generate(now = nowMillis()), market, seed = nowMillis())
+    // Trades the AI of the player's current league live (the leaderboard swaps them on league changes).
+    private val rivals = RivalTradingEngine(emptyList(), market, seed = nowMillis())
 
     /** Shared cross-device league on Firebase; disabled when this build has no Firebase config. */
     val online = OnlineLeague(
