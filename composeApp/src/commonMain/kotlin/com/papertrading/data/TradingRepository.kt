@@ -275,6 +275,13 @@ class TradingRepository(
         state.update { s -> s?.copy(account = s.account?.let { it.copy(lastSeenResultWeek = maxOf(it.lastSeenResultWeek, week)) }) }
     }
 
+    /** Debug: un-dismisses the most recent weekly result so the full-screen result shows again. */
+    fun replayLastResult() {
+        state.update { s ->
+            s?.copy(account = s.account?.let { a -> a.leagueHistory.lastOrNull()?.let { a.copy(lastSeenResultWeek = it.week - 1) } ?: a })
+        }
+    }
+
     /** Clears the last game event so it isn't shown again (the flow replays one event). */
     fun acknowledgeGameEvent() {
         _gameEvents.resetReplayCache()

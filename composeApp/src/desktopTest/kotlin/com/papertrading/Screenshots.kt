@@ -18,6 +18,11 @@ import com.papertrading.domain.RiskAppetite
 import com.papertrading.domain.Tier
 import com.papertrading.domain.TradeSide
 import com.papertrading.ui.game.WeeklyResultScreen
+import com.papertrading.ui.debug.PlatformDebug
+import com.papertrading.ui.debug.DebugActions
+import com.papertrading.ui.debug.DebugMenuCard
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import com.papertrading.ui.theme.PaperTradingTheme
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
@@ -77,7 +82,7 @@ class Screenshots {
         val density = 2f
         val w = (412 * density).toInt()
         val h = (915 * density).toInt()
-        val scene = ImageComposeScene(w, h, Density(density)) { App(graph) }
+        val scene = ImageComposeScene(w, h, Density(density)) { App(graph, debug = PlatformDebug()) }
         var t = scene.frames(0, 1500)
         scene.save("home", t)
 
@@ -120,6 +125,16 @@ class Screenshots {
             scene.save(name, scene.frames(0, 3200))
             scene.close()
         }
+        // Debug menu card (Profile, debug builds), rendered on its own.
+        val debugScene = ImageComposeScene(w, (380 * density).toInt(), Density(density)) {
+            PaperTradingTheme {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(16.dp)) {
+                    DebugMenuCard(DebugActions({}, {}, {}), graph.trading.account.value!!)
+                }
+            }
+        }
+        debugScene.save("debug-menu", debugScene.frames(0, 500))
+        debugScene.close()
         result("result-promoted", LeagueResult(0, Tier.SILVER, 2, 30, 640, WeekOutcome.PROMOTED, 0.063))
         result("result-stayed", LeagueResult(0, Tier.GOLD, 14, 30, 410, WeekOutcome.STAYED, 0.008), settled = 2)
         result("result-demoted", LeagueResult(0, Tier.PLATINUM, 28, 30, 120, WeekOutcome.DEMOTED, -0.041))

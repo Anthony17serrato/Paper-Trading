@@ -1,7 +1,10 @@
 package com.papertrading.android
 
 import android.Manifest
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.widget.Toast
+import com.papertrading.ui.debug.PlatformDebug
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -26,8 +29,19 @@ class MainActivity : ComponentActivity() {
         ) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        // Debug menu (Profile) only in debuggable builds.
+        val debug = if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            PlatformDebug(sendTestNotification = { result ->
+                if (!WeeklyResultNotifier.post(this, result, test = true)) {
+                    Toast.makeText(this, "Notifications are off for Paper League", Toast.LENGTH_SHORT).show()
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            })
+        } else {
+            null
+        }
         setContent {
-            App(graph)
+            App(graph, debug)
         }
     }
 }

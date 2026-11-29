@@ -1,6 +1,8 @@
 package com.papertrading.ui.profile
 
 import androidx.compose.foundation.layout.Arrangement
+import com.papertrading.ui.debug.DebugMenuCard
+import com.papertrading.ui.debug.LocalDebugActions
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
@@ -78,6 +80,7 @@ import com.papertrading.util.formatMoney
 
 @Composable
 fun ProfileScreen(graph: AppGraph, account: Account, onBack: () -> Unit) {
+    val debugActions = LocalDebugActions.current
     val entries by graph.leaderboard.entries.collectAsState()
     val settings by graph.trading.settings.collectAsState()
     val me = entries.firstOrNull { it.isCurrentUser }
@@ -155,6 +158,9 @@ fun ProfileScreen(graph: AppGraph, account: Account, onBack: () -> Unit) {
                 )
             }
             item(key = "how") { HowScoringWorksCard() }
+            debugActions?.let { actions ->
+                item(key = "debug") { DebugMenuCard(actions, account) }
+            }
             item(key = "settings") {
                 SectionCard {
                     Text("Settings", style = MaterialTheme.typography.titleMedium)

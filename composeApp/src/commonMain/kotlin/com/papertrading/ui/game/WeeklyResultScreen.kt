@@ -143,16 +143,14 @@ fun WeeklyResultScreen(
     ) {
         if (promoted && stage >= 2) Confetti(listOf(to.color(dark), AppTheme.marketColors.gain, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.primary))
 
-        Column(
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+        val surface = MaterialTheme.colorScheme.surface
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         Column(
             Modifier
-                .weight(1f)
-                .fillMaxWidth()
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = 24.dp)
+                .padding(top = 16.dp, bottom = ACTIONS_HEIGHT),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)) {
@@ -287,19 +285,33 @@ fun WeeklyResultScreen(
                 }
             }
         }
+            // Pinned actions over a gradient scrim, so content scrolls softly underneath them.
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             Reveal(stage >= 5) {
-                Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Brush.verticalGradient(0f to surface.copy(alpha = 0f), 0.45f to surface, 1f to surface))
+                        .padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Column(Modifier.widthIn(max = 460.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Button(
                         onClick = onContinue,
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.fillMaxWidth().height(64.dp),
                     ) { Text("Start the new week", style = MaterialTheme.typography.titleLarge) }
                     TextButton(onClick = onViewLeague) { Text("See the ${to.leagueName}") }
+                    }
                 }
+            }
             }
         }
     }
 }
+
+/** Room left under the scrolling content so its end can scroll clear of the pinned actions. */
+private val ACTIONS_HEIGHT = 168.dp
 
 @Composable
 private fun Reveal(visible: Boolean, content: @Composable () -> Unit) {

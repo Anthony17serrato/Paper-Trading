@@ -67,7 +67,8 @@ fetched for that week, and your trades in the window. It ranks the group, then a
 appears on any entry (launcher, notification, resume, after process death). Dismissing calls
 `markResultSeen`. Android: `WeeklyResultWorker` (WorkManager, `androidApp`) runs 2 minutes after
 the close, waits for the rollover via `AppGraph.awaitUnseenWeeklyResult`, posts the result and
-queues next Friday. iOS: a repeating `UNCalendarNotificationTrigger` (Friday 21:02 UTC) with
+queues next Friday. A debug-only Profile card (`PlatformDebug` → `LocalDebugActions`) previews
+the screen and posts sample notifications. iOS: a repeating `UNCalendarNotificationTrigger` (Friday 21:02 UTC) with
 generic text.
 
 **Online.** Device A's `PUT /players/{uid}` reaches device B's SSE stream (`put`/`patch` events

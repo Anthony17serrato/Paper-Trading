@@ -61,12 +61,16 @@ object WeeklyResultNotifier {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
-    internal fun post(context: Context, result: LeagueResult) {
+    /**
+     * Posts [result]. Returns false when notifications aren't allowed. [test] (debug menu) skips the
+     * once-per-week check and doesn't record the week.
+     */
+    fun post(context: Context, result: LeagueResult, test: Boolean = false): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getLong(KEY_NOTIFIED_WEEK, -1) >= result.week) return
+        if (!test && prefs.getLong(KEY_NOTIFIED_WEEK, -1) >= result.week) return true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
+        ) return false
         createChannel(context)
         val open = PendingIntent.getActivity(
             context,
@@ -85,7 +89,8 @@ object WeeklyResultNotifier {
             .build()
         @Suppress("MissingPermission") // Checked above.
         NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
-        prefs.edit().putLong(KEY_NOTIFIED_WEEK, result.week).apply()
+        if (!test) prefs.edit().putLong(KEY_NOTIFIED_WEEK, result.week).apply()
+        return true
     }
 }
 

@@ -110,6 +110,13 @@ in the app's local state, not in the build.
   Prefer `Icons.AutoMirrored.*` where offered.
 - **Commits:** imperative subject; explain the *why* in the body.
 
+## Debug menu
+
+Debuggable Android builds, iOS debug binaries and the desktop preview pass `PlatformDebug` to `App`,
+which adds a **Debug** card at the end of Profile (`ui/debug/DebugMenu.kt`): preview the weekly
+result screen (promoted / held / demoted / missed) without touching state, replay your last real
+result, and (Android) post a sample Friday notification. Release builds get none of it.
+
 ## Gotchas
 
 - **AGP 9 layout:** `composeApp` must stay a KMP *library* (`com.android.kotlin.multiplatform.library`).

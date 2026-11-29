@@ -1,6 +1,9 @@
 package com.papertrading
 
 import androidx.compose.ui.window.ComposeUIViewController
+import com.papertrading.ui.debug.PlatformDebug
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.Platform
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSDateComponents
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
@@ -16,11 +19,14 @@ import platform.UserNotifications.UNNotificationRequest
 import platform.UserNotifications.UNNotificationSound
 import platform.UserNotifications.UNUserNotificationCenter
 
+@OptIn(ExperimentalNativeApi::class)
 @Suppress("FunctionName", "unused") // Called from Swift.
 fun MainViewController(): UIViewController {
     val graph = AppGraph.get(storageDirectory())
     scheduleWeeklyResultNotification()
-    return ComposeUIViewController { App(graph) }
+    // Debug menu (Profile) only in debug binaries.
+    val debug = if (Platform.isDebugBinary) PlatformDebug() else null
+    return ComposeUIViewController { App(graph, debug) }
 }
 
 private fun storageDirectory(): String {

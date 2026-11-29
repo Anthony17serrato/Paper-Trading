@@ -38,6 +38,11 @@ import com.papertrading.data.SessionState
 import com.papertrading.domain.Account
 import com.papertrading.ui.leaderboard.LeagueScreen
 import com.papertrading.ui.game.GameEventDialog
+import com.papertrading.ui.debug.DebugActions
+import com.papertrading.ui.debug.LocalDebugActions
+import com.papertrading.ui.debug.PlatformDebug
+import com.papertrading.domain.LeagueResult
+import androidx.compose.runtime.CompositionLocalProvider
 import com.papertrading.ui.game.WeeklyResultScreen
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.AnimatedVisibility
@@ -50,7 +55,7 @@ import com.papertrading.ui.profile.ProfileScreen
 import com.papertrading.ui.theme.PaperTradingTheme
 
 @Composable
-fun App(graph: AppGraph) {
+fun App(graph: AppGraph, debug: PlatformDebug? = null) {
     val settings by graph.trading.settings.collectAsState()
     val session by graph.trading.session.collectAsState()
 
@@ -69,7 +74,7 @@ fun App(graph: AppGraph) {
                         takenHandles = graph.leaderboard.entries.value.map { it.profile.handle }.toSet(),
                         onCreate = graph.trading::createProfile,
                     )
-                    else -> (session as? SessionState.Active)?.account?.let { MainScaffold(graph, it) }
+                    else -> (session as? SessionState.Active)?.account?.let { MainScaffold(graph, it, debug) }
                 }
             }
         }
@@ -89,7 +94,7 @@ enum class Destination(val label: String, val icon: ImageVector, val selectedIco
  * landscape, desktop).
  */
 @Composable
-private fun MainScaffold(graph: AppGraph, account: Account) {
+private fun MainScaffold(graph: AppGraph, account: Account, debug: PlatformDebug?) {
     var destination by rememberSaveable { mutableStateOf(Destination.HOME) }
     var showProfile by rememberSaveable { mutableStateOf(false) }
     var selectedSymbol by rememberSaveable { mutableStateOf<String?>(null) }
@@ -132,8 +137,17 @@ private fun MainScaffold(graph: AppGraph, account: Account) {
     val motion = MaterialTheme.motionScheme
     // An unseen weekly result covers the whole app on the next entry, however the app was opened
     // (launcher, notification or resume). It is state-driven, so it survives process death.
-    val unseenResult = account.unseenResult
+    var previewResult by remember { mutableStateOf<LeagueResult?>(null) }
+    val unseenResult = account.unseenResult ?: previewResult
+    val debugActions = debug?.let {
+        DebugActions(
+            previewResult = { previewResult = it },
+            replayLastResult = if (account.leagueHistory.isNotEmpty()) graph.trading::replayLastResult else null,
+            sendTestNotification = it.sendTestNotification,
+        )
+    }
     val weeksSettled = account.leagueHistory.count { it.week > account.lastSeenResultWeek }
+    CompositionLocalProvider(LocalDebugActions provides debugActions) {
     Box(Modifier.fillMaxSize()) {
     NavigationSuiteScaffold(
         navigationItems = {
@@ -204,15 +218,18 @@ private fun MainScaffold(graph: AppGraph, account: Account) {
             WeeklyResultScreen(
                 result = result,
                 weeksSettled = weeksSettled.coerceAtLeast(1),
-                onContinue = { graph.trading.markResultSeen(result.week) },
+                onContinue = {
+                    if (result == previewResult) previewResult = null else graph.trading.markResultSeen(result.week)
+                },
                 onViewLeague = {
-                    graph.trading.markResultSeen(result.week)
+                    if (result == previewResult) previewResult = null else graph.trading.markResultSeen(result.week)
                     showProfile = false
                     selectedTraderId = null
                     destination = Destination.LEAGUE
                 },
             )
         }
+    }
     }
     }
 }

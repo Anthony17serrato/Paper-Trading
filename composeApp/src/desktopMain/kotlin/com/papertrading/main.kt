@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.papertrading.ui.debug.PlatformDebug
 import java.io.File
 
 /** Desktop entry point – a developer preview for fast UI iteration. Ships Android + iOS. */
@@ -16,7 +17,7 @@ fun main() {
             title = "Paper Trading League",
             state = rememberWindowState(width = 1280.dp, height = 860.dp),
         ) {
-            App(graph)
+            App(graph, debug = PlatformDebug())
         }
     }
 }
