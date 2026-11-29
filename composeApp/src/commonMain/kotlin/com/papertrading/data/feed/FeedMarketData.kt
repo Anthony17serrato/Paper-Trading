@@ -1,6 +1,11 @@
 package com.papertrading.data.feed
 
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.first
 import com.papertrading.data.Connectivity
 import com.papertrading.data.MarketDataSource
@@ -59,6 +64,12 @@ class FeedMarketData(
     private var latest: FeedQuotes? = null
     private var job: Job? = null
     private var scope: CoroutineScope? = null
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+
+    /** Checks the feed now instead of at the next poll (e.g. the app returned to the foreground). */
+    fun refreshNow() {
+        wake.trySend(Unit)
+    }
 
     override fun start(scope: CoroutineScope) {
         if (job?.isActive == true) return
@@ -68,16 +79,15 @@ class FeedMarketData(
             while (true) {
                 val ok = refresh()
                 val wait = if (ok) pollMillis else retryMillis
-                // Sleep until the next check, or until the connection comes back after being lost.
+                // Sleep until the next check, until the connection comes back after being lost, or
+                // until asked to refresh now.
                 val online = connectivity?.online
-                if (online == null) {
-                    delay(wait)
-                } else {
-                    withTimeoutOrNull(wait) {
-                        if (online.value) online.first { !it }
-                        online.first { it }
-                    }
+                val reconnected = if (online == null) emptyFlow() else flow {
+                    if (online.value) online.first { !it }
+                    online.first { it }
+                    emit(Unit)
                 }
+                withTimeoutOrNull(wait) { merge(reconnected, wake.receiveAsFlow()).first() }
             }
         }
     }

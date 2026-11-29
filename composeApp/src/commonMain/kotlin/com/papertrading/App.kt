@@ -56,6 +56,10 @@ import com.papertrading.ui.markets.toTicketRequest
 import com.papertrading.ui.onboarding.OnboardingScreen
 import com.papertrading.ui.profile.ProfileScreen
 import com.papertrading.ui.theme.PaperTradingTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 @Composable
 fun App(
@@ -69,6 +73,22 @@ fun App(
     val online by graph.connectivity.online.collectAsState()
     val quotes by graph.market.quotes.collectAsState()
     val gatedAnalytics = remember(analytics) { GatedAnalytics(analytics) }
+    // Network detection runs only while the app is on screen.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, graph) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> graph.setForeground(true)
+                Lifecycle.Event.ON_STOP -> graph.setForeground(false)
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            graph.setForeground(false)
+        }
+    }
     // Analytics follow the saved setting, and stay off until it has loaded.
     val settingsLoaded = session !is SessionState.Loading
     LaunchedEffect(settingsLoaded, settings.analyticsEnabled) { gatedAnalytics.setEnabled(settingsLoaded && settings.analyticsEnabled) }

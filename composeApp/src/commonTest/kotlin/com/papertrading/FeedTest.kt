@@ -144,6 +144,37 @@ class FeedTest {
     }
 
     @Test
+    fun aBriefOfflineBlipIsIgnoredAndDetectionFollowsTheForeground() = kotlinx.coroutines.test.runTest {
+        var listening = false
+        val network = object : com.papertrading.data.NetworkMonitor {
+            override val connected = MutableStateFlow(true)
+            override fun start() { listening = true }
+            override fun stop() { listening = false }
+        }
+        val connectivity = Connectivity(network, backgroundScope)
+        connectivity.foreground()
+        assertTrue(listening)
+        // Unvalidated for a moment (waking from Doze, switching Wi-Fi to mobile): still online.
+        network.connected.value = false
+        testScheduler.advanceTimeBy(Connectivity.OFFLINE_GRACE_MILLIS / 2)
+        network.connected.value = true
+        testScheduler.advanceTimeBy(Connectivity.OFFLINE_GRACE_MILLIS * 2)
+        testScheduler.runCurrent()
+        assertTrue(connectivity.online.value)
+        // A real outage is reported once it lasts.
+        network.connected.value = false
+        testScheduler.advanceTimeBy(Connectivity.OFFLINE_GRACE_MILLIS + 1)
+        testScheduler.runCurrent()
+        assertFalse(connectivity.online.value)
+        // Back online immediately.
+        network.connected.value = true
+        testScheduler.runCurrent()
+        assertTrue(connectivity.online.value)
+        connectivity.background()
+        assertFalse(listening)
+    }
+
+    @Test
     fun thePlatformNetworkDecidesWhenAvailable() {
         val network = object : com.papertrading.data.NetworkMonitor {
             override val connected = MutableStateFlow(true)

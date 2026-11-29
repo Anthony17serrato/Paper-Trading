@@ -258,3 +258,13 @@ default network (any transport, mobile data included) and iOS's `NWPathMonitor` 
 reconnecting refreshes prices immediately. The request-based fallback, used only on desktop and in
 tests, needs 2 failures in a row.
 
+### 26. Score open positions; detect the network only in the foreground
+- **Open positions are scored at the current price**, as if sold now. Only sells used to count, so
+  ranks barely moved until players sold. The trade-off is that a position held across weeks counts
+  its whole gain since purchase.
+- **Network detection runs only while the app is on screen.** In Doze and App Standby, Android cuts
+  a background app's network and holds back callbacks, so a listener left registered reported
+  stale state on return (offline while online, or the reverse). The monitors now start on the UI's
+  `ON_START` and re-read the current network, then stop on `ON_STOP`. Going offline must last
+  3 seconds, which absorbs the brief unvalidated moment after waking or switching Wi-Fi to mobile
+  data. Returning to the app also refreshes prices immediately.

@@ -35,8 +35,8 @@ import kotlinx.coroutines.launch
 class AppGraph private constructor(storageDirectory: String, feedHttp: HttpClient, network: NetworkMonitor?) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** Whether the app can reach the internet (judged by its own requests). */
-    val connectivity = Connectivity(network)
+    /** Whether the app can reach the internet (the platform's network, followed while in the foreground). */
+    val connectivity = Connectivity(network, scope)
     private val feed = FeedClient(AppConfig.FEED_BASE_URL, feedHttp, connectivity, ::nowMillis)
 
     val trading: TradingRepository = TradingRepository(StateStore(storageDirectory), { market }, scope)
@@ -82,6 +82,19 @@ class AppGraph private constructor(storageDirectory: String, feedHttp: HttpClien
             trading.session.mapNotNull { (it as? SessionState.Active)?.account }.first { it.leagueWeek >= week }
         }
         return account?.unseenResult
+    }
+
+    /**
+     * The UI came to the foreground ([visible]) or left it. Network detection only runs in the
+     * foreground (Doze makes background readings unreliable), and returning refreshes prices at once.
+     */
+    fun setForeground(visible: Boolean) {
+        if (visible) {
+            connectivity.foreground()
+            market.refreshNow()
+        } else {
+            connectivity.background()
+        }
     }
 
     private fun start() {
