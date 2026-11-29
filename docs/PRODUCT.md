@@ -1,0 +1,87 @@
+# Product
+
+## Vision
+
+Make learning to trade feel like a game. Players practise with paper money on real stocks and
+compete in a league that rewards **skill with discipline**: good, well-sized trades, not lucky
+all-in bets. Watching what the best traders do, live, is part of the fun.
+
+**Platforms:** Android and iOS from one Kotlin Multiplatform codebase, with a beautiful, adaptive
+Material 3 Expressive UI.
+
+## Core loop
+
+**How am I doing → trade → who's winning.** That loop *is* the navigation:
+
+| Tab | Job |
+| --- | --- |
+| **Home** | Money (equity, chart, buying power), rank + the trading power it unlocks + progress to the next unlock, holdings. Avatar → Profile. |
+| **Trade** | Search any stock, see live prices, open a stock (chart, position, league trades in it), buy/sell. |
+| **League** | Rankings (podium + table) and Live trades (every fill, stamped with the trader's rank), with Copy. |
+
+**Profile:** score breakdown, career/runs, live market data connection, theme, "How it works".
+
+## Owner requirements (in the order they were given)
+
+1. Ranked paper-trading app: user profiles and a leaderboard of the best traders with a **risk/reward
+   score from historical trade performance**. Beautiful, adaptive, Material 3 Expressive, KMP for
+   Android + iOS.
+2. **See ranked trades live from top traders.** → Live feed, rank-stamped, with Copy trading.
+3. **Make it a game:**
+   - Everyone starts with the same amount: **$10,000**.
+   - A player can **restart** if they don't like where a run is heading.
+   - **Rise through ranks with good trades to unlock more trading power.**
+4. Unlocked spending power is **borrowed buying power (margin)**, confirmed over cash grants.
+5. Pre-seeded **AI profiles** are welcome. **Once real users arrive, AI ranked above real users
+   should be deleted**, and AI must be **clearly labelled**.
+6. **Simplify** the design, tabs and feature set ("as a senior staff designer").
+7. Search was weak (couldn't find NVIDIA) → **real live market data**.
+8. Use **Firebase free-tier APIs as the backend**.
+
+## Game rules (summary)
+
+Details and exact numbers are in the README ("Game rules", "The risk/reward score") and in code:
+`Progression.kt`, `ScoreEngine.kt`.
+
+- **Runs:** start at $10,000 and Bronze. Start a new run anytime; past runs go to the career.
+- **Score:** Reward (return, win rate, profit factor), Risk (drawdown, position sizing, dispersion)
+  and Consistency (SQN) combine into a 0–1000 risk-adjusted rating. Placement lasts 10 closed trades.
+- **Tiers:** Bronze 0, Silver 400, Gold 520, Platinum 640, Diamond 760, Legend 860.
+- **Unlocks by peak tier this run:** buying power 1×→4× (margin), max position 25%→150%, and
+  access to more volatile stocks. A dip in rating never removes unlocks within a run.
+- **Margin call** when leveraged exposure breaches maintenance (sells the largest positions).
+  **Bust** below 20% of the starting balance ends the run.
+- **AI:** labelled everywhere. Once **10 real players have finished placement**, any AI ranked above a
+  placed real player is retired permanently.
+
+## Design principles
+
+- **One job per screen.** No dashboards of every metric; show detail one tap away.
+- **Expressive, not busy:** shape morphs, wavy progress and emphasised type carry personality;
+  density stays low.
+- **Explain the game in place:** tier progress says what's next ("50 pts to Silver: 1.25× buying
+  power…"), and locked stocks say which tier unlocks them.
+- **Honest data:** simulated prices are labelled as such, and AI is labelled as AI.
+
+## Status
+
+| Area | State |
+| --- | --- |
+| Android | Builds (AGP 9.4.1, SDK 37); debug APK shared for testing. |
+| iOS | Code and Xcode project written; **not yet built** (needs a Mac). |
+| Live market data (Alpaca) | Implemented and tested against a mock server; **needs a real key check on device.** |
+| Online league (Firebase) | Implemented and verified end-to-end on the emulators; **needs the owner's Firebase project config** (`FIREBASE_API_KEY`, `FIREBASE_DATABASE_URL`). |
+
+## Open questions / next steps
+
+- **Anti-cheat:** the Spark plan has no server code, so scores are computed on-device and trusted.
+  Moving scoring and validation to Cloud Functions needs the Blaze plan.
+- **AI traders per device:** each device simulates its own AI league, so AI standings differ
+  across devices. A server-side AI league would make them shared.
+- **Market data keys:** users enter their own Alpaca keys. For a public launch, proxy market data
+  through a backend with one server key.
+- **Accounts:** anonymous auth ties a player to a device. Add account linking (Google/Apple
+  sign-in) to move between devices.
+- **Seasons:** periodic league resets with rewards; weekly leagues; friends leagues.
+- **Orders:** limit/stop orders, fractional shares, short selling.
+- **Release:** signing configs, store listings, CI (build + tests + emulator test).

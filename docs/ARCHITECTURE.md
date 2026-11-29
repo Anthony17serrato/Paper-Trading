@@ -1,0 +1,104 @@
+# Architecture
+
+## Modules
+
+| Module | Role |
+| --- | --- |
+| `composeApp` | Kotlin Multiplatform library with all shared logic and UI. Targets: `android` (via `com.android.kotlin.multiplatform.library`), `iosArm64`, `iosSimulatorArm64` (static framework `ComposeApp`), `jvm("desktop")` for preview and tests. |
+| `androidApp` | Android application: `MainActivity` (edge-to-edge, hosts `App`), manifest (INTERNET), resources and launcher icon. |
+| `iosApp` | Xcode project: SwiftUI `ContentView` hosting `MainViewControllerKt.MainViewController()`. |
+
+## Layers
+
+```
+ui/  (Compose, Material 3 Expressive)
+  │  collects StateFlows, calls repository methods
+  ▼
+data/  repositories & sources (coroutines, StateFlow)
+  │  TradingRepository   LeaderboardRepository   RivalTradingEngine
+  │  MarketDataHub ─┬─ AlpacaMarketData (live)        OnlineLeague (Firebase)
+  │                 └─ MarketSimulator (offline)
+  ▼
+domain/  pure Kotlin rules (no I/O)
+     TradingEngine   ScoreEngine   Progression   Models
+```
+
+`AppGraph` is a process-wide singleton (manual DI) created by each platform entry point with a
+storage directory. It survives Android configuration changes, so the market and AI keep running.
+All background work runs in one `SupervisorJob` scope on `Dispatchers.Default`.
+
+## Key components
+
+| Component | Responsibility |
+| --- | --- |
+| `TradingEngine` | Executes market orders against an `Account` (cash, positions, average cost, realised P&L). Optional `OrderLimits`: unlocked symbol, `equity × leverage − market value` buying power, max position. |
+| `ScoreEngine` | `PerformanceStats` (return, max drawdown, win rate, profit factor, SQN, exposure, trade volatility) → `RiskRewardScore` (reward, risk, consistency, 0–1000 rating, tier, risk profile, placement confidence). |
+| `Progression` | Game layer: `$10,000` start, `TradingPower` per tier, unlock tier per stock (volatility), buying power, promotion, margin call, bust, `newRun` (archives a `RunSummary`). |
+| `TradingRepository` | Owns `PersistedState` (account, settings, retired AI ids, Firebase session). Places orders with limits, samples equity every 10s, enforces rules every 2s (bust → margin call → promotion), and emits `GameEvent`s and the user's `TradeEvent`s. Persists with a 300 ms debounce. |
+| `StateStore` | Atomic JSON file (`paper_trading_state.json`) via kotlinx-io + kotlinx.serialization. |
+| `MarketDataHub` | The app's single `MarketDataSource`. It switches between `AlpacaMarketData` and `MarketSimulator` whenever the Alpaca keys in settings change. It also exposes `status`, `search` and `track` (adds searched symbols and persists them to the watchlist). |
+| `AlpacaMarketData` | Bootstrap: 60 days of daily bars (1M chart + measured volatility), 5 days of 5-minute bars (latest session = 1D chart), snapshots. Then polls snapshots every 3s, appends a history point per minute, and checks the market clock every 5 min. Search uses the asset list (listed exchanges). |
+| `MarketSimulator` | Offline GBM with a persistent AR(1) momentum term over `StockCatalog`'s real companies. |
+| `RivalTradingEngine` | AI league: every 0.6–2s one rival acts. Activity is weighted by riskiness and skill. Take-profit / stop-loss / time-out exits; skilled rivals pick by momentum. |
+| `CompetitorGenerator` | Deterministic AI personas (30) and their pre-generated history. |
+| `LeaderboardRepository` | Ranks the user, AI rivals and online players (`combine` of account, rivals, quotes and remote players, sampled every 2s). Builds the live feed (`FeedItem` with the rank at fill time). Applies `LeaguePolicy` (retire AI). Publishes the user's card online: immediately on a trade, otherwise at most every 30s on score changes. |
+| `OnlineLeague` | Firebase: anonymous `FirebaseAuth` (REST, persisted refresh token) and `RealtimeDatabase` (REST + SSE). One stream of `/players` ordered by rating (top 100) gives players and their new trades. |
+
+## Data flows
+
+**Price tick → ranking.** The market source updates `quotes`. `LeaderboardRepository` samples
+quotes, rivals, the account and online players every 2s, marks everyone to market, scores them and
+sorts. The UI collects `entries`.
+
+**User trade.** `TradeSheet` → `TradingRepository.placeOrder` → `TradingEngine.execute(limits)` →
+state update → equity point → `TradeEvent` → feed item. `enforceRules` may then promote (dialog).
+`LeaderboardRepository` publishes the updated card to Firebase.
+
+**Online.** Device A's `PUT /players/{uid}` reaches device B's SSE stream (`put`/`patch` events
+applied by `JsonTree`). That updates `OnlineLeague.players` (re-rank) and emits `newTrades` (feed).
+
+## Persistence schema (`PersistedState`)
+
+```
+version, account { profile, startingBalance, cash, positions[], trades[], equityHistory[],
+                   runNumber, runStartedAt, peakTier, busted, pastRuns[RunSummary] },
+settings { dynamicColor, themeMode, alpacaKeyId, alpacaSecret, watchlist[] },
+retiredAiIds[], firebaseSession { uid, refreshToken }
+```
+
+New fields must have defaults; decoding ignores unknown keys.
+
+## Firebase data model
+
+```
+/players/{uid}: {
+  displayName, handle, emoji, shape, hue, bio,
+  rating, reward, risk, consistency, tier, closedTrades, totalTrades,
+  totalReturn, maxDrawdown, winRate, equity, startingBalance, runNumber,
+  createdAt, updatedAt,
+  trades: [ { id, symbol, side, qty, price, ts, pnl, cost, pv } ]   // last 5
+}
+```
+
+Rules ([firebase/database.rules.json](../firebase/database.rules.json)): reads need auth; a player
+may write only `/players/{their uid}`; field types, ranges, handle format and the 5-trade cap are
+validated; `.indexOn: rating` supports the top-100 query.
+
+## Threading and lifecycle
+
+- Repositories expose `StateFlow`s. The UI collects them with `collectAsState`.
+- `MutableStateFlow.update` lambdas must stay pure (they can retry). Collect side effects, then
+  emit them after the update.
+- Streams reconnect with exponential backoff (1s → 60s) and refresh the auth token on
+  `auth_revoked`.
+
+## Testing strategy
+
+| Kind | Where | Notes |
+| --- | --- | --- |
+| Domain rules | `commonTest` | Trading, scoring, progression, league policy, formatting, simulator. |
+| Live AI league | `LiveLeagueTest` | Books stay consistent; skilled rivals out-earn unskilled ones (so the momentum edge is real). |
+| Market data | `MarketDataTest` | Alpaca client and source against Ktor `MockEngine` (documented response shapes); search ranking. |
+| Persistence | `StateStoreTest` | Round-trips via a temporary directory. |
+| Backend | `OnlineLeagueEmulatorTest` (desktop) | Two "devices" against the Auth + Database emulators with the real rules. Gated by `FIREBASE_EMULATOR_HOST`. |
+| Visual | `Screenshots` (desktop) | Renders the real app headlessly with `ImageComposeScene`. Gated by `SCREENSHOTS=1`. |

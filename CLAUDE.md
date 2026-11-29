@@ -1,0 +1,126 @@
+# CLAUDE.md
+
+Working guide for this repo. Product context is in [docs/PRODUCT.md](docs/PRODUCT.md), the system
+design in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the reasoning behind major choices in
+[docs/DECISIONS.md](docs/DECISIONS.md). Read those before changing game rules, scoring, the
+backend or the navigation.
+
+## What this is
+
+**Paper League**: a ranked paper-trading game for Android and iOS (Kotlin Multiplatform + Compose
+Multiplatform, Material 3 Expressive). Everyone starts each run with $10,000, trades real US stocks
+(live via Alpaca, or simulated offline), and climbs a league ranked by a risk-adjusted score.
+Ranking up unlocks trading power. AI traders pre-seed the league. A shared online league runs on
+Firebase (free Spark plan).
+
+## Commands
+
+```bash
+# Android debug APK (needs Android SDK with platform 37 and build-tools 35+; set sdk.dir in local.properties)
+./gradlew :androidApp:assembleDebug          # → androidApp/build/outputs/apk/debug/androidApp-debug.apk
+./gradlew :androidApp:installDebug
+
+# All unit tests (JVM / desktop target). The fastest full check of shared code.
+./gradlew :composeApp:desktopTest
+
+# Desktop preview window (fast UI iteration, same UI as mobile)
+./gradlew :composeApp:run
+
+# Headless screenshots of the real app → composeApp/build/screenshots/*.png
+SCREENSHOTS=1 ./gradlew --no-daemon :composeApp:desktopTest --tests '*Screenshots*'
+
+# End-to-end test against the Firebase Auth + Realtime Database emulators (real security rules)
+firebase emulators:exec --project demo-paper-league --only auth,database \
+  "FIREBASE_EMULATOR_HOST=127.0.0.1 ./gradlew --no-daemon :composeApp:desktopTest --tests '*Emulator*'"
+
+# iOS: open iosApp/iosApp.xcodeproj in Xcode (macOS only). The build phase runs
+# :composeApp:embedAndSignAppleFrameworkForXcode. Set TEAM_ID in iosApp/Configuration/Config.xcconfig.
+```
+
+Env-gated tests (`SCREENSHOTS`, `FIREBASE_EMULATOR_HOST`) need `--no-daemon`: a reused Gradle daemon
+doesn't see new environment variables, so the test silently skips.
+
+## Layout
+
+```
+composeApp/                 KMP library: all shared code and UI (android / iosArm64 / iosSimulatorArm64 / jvm "desktop")
+  src/commonMain/kotlin/com/papertrading/
+    domain/                 Pure Kotlin, no Compose, no I/O: Models, TradingEngine, ScoreEngine, Progression
+    data/                   Repositories and sources: TradingRepository, LeaderboardRepository, RivalTradingEngine,
+                            CompetitorGenerator, LeaguePolicy, MarketSimulator, StockCatalog, StateStore
+      market/               Alpaca client, AlpacaMarketData, MarketDataHub (live ↔ simulator), SymbolSearch
+      remote/               Firebase Auth + Realtime Database over REST/SSE, OnlineLeague
+    ui/                     Compose: theme/, components/, home/, markets/ (Trade tab), leaderboard/ (League tab),
+                            live/ (feed rows), game/ (perks, dialogs), profile/, onboarding/
+    App.kt                  Session gate + 3-tab NavigationSuiteScaffold shell
+    AppGraph.kt             Process-wide manual DI graph
+  src/commonTest/           Unit tests (domain, data, Alpaca against a mock engine, JSON stream patching)
+  src/desktopTest/          Emulator end-to-end test, screenshot harness
+androidApp/                 Thin Android application module (MainActivity, manifest, resources)
+iosApp/                     Xcode project (SwiftUI host for the shared Compose UI)
+firebase/                   Realtime Database security rules (deploy with `firebase deploy --only database`)
+docs/                       Product, architecture, decisions, screenshots
+```
+
+## Configuration
+
+Build-time values are read from Gradle properties, environment variables or `local.properties`
+(gitignored), and generated into `com.papertrading.AppConfig` by the `generateAppConfig` task:
+
+| Key | Purpose |
+| --- | --- |
+| `FIREBASE_API_KEY`, `FIREBASE_DATABASE_URL` | Online league. Missing = offline league on the device. |
+| `FIREBASE_EMULATOR_HOST` | Dev only: point the app at local emulators (`127.0.0.1`, or `10.0.2.2` from an Android emulator). |
+
+Alpaca market-data keys are entered by the user at runtime (Profile → Live market data) and stored
+in the app's local state, not in the build.
+
+## Conventions
+
+- **Game logic lives in `domain/` and is unit-tested.** `TradingEngine`, `ScoreEngine` and
+  `Progression` are pure functions. Changing a rule (weights, tiers, unlocks, margin, bust) means
+  updating its test and the docs (README "Game rules" and the scoring explainer in `ProfileScreen`).
+- **One source of truth for state:** `TradingRepository` owns the persisted `PersistedState`
+  (account, settings, retired AI, Firebase session). Mutate it only through its methods; state
+  updates use `MutableStateFlow.update` and must stay side-effect free (collect side effects, emit
+  after; see `enforceRules`).
+- **Everything a user does as a trade goes through `TradingEngine.execute` with tier limits**
+  (`Progression.limitsFor`). AI rivals use the same engine without limits.
+- **UI:**
+  - Material 3 Expressive APIs are opted in globally (see `compilerOptions.optIn` in
+    `composeApp/build.gradle.kts`).
+  - Read `MaterialTheme.motionScheme` in composable scope and capture it. Don't call it inside
+    `transitionSpec` lambdas, which aren't composable.
+  - Use `AppTheme.marketColors` for gain, loss and risk colours, and `Tier.color()` /
+    `containerColor()` for tiers.
+  - Use expressive shapes via `AppShapes` / `MorphingBlob`.
+  - Adaptive layouts switch at 760–840dp (`BoxWithConstraints`). Check phone and tablet widths.
+- **Information architecture is deliberately minimal:** three tabs (Home, Trade, League), with
+  Profile behind the avatar. Don't add tabs or dashboard cards without a strong reason (see
+  DECISIONS #10).
+- **AI profiles must always be labelled** (`TraderProfile.isAi` → `AiBadge`), and retired per
+  `LeaguePolicy`.
+- **Icons** come from `material-icons-extended` 1.7.3. Check that an icon exists before using it.
+  Prefer `Icons.AutoMirrored.*` where offered.
+- **Commits:** imperative subject; explain the *why* in the body.
+
+## Gotchas
+
+- **AGP 9 layout:** `composeApp` must stay a KMP *library* (`com.android.kotlin.multiplatform.library`).
+  The installable app is `androidApp`.
+- **compileSdk 37 / AGP ≥ 9.1 are required:** Material 3 1.12 (CMP) pulls androidx
+  `material3-adaptive-navigation-suite` 1.5.0-alpha, which demands them.
+- **Maven Central returns HTTP 429** under load in CI-like environments. Retry the build.
+- **Persisted JSON evolves:** new fields need defaults; the store uses `ignoreUnknownKeys`. Runs
+  started on old builds may hold symbols that no longer exist (valued at cost); "New run" fixes it.
+- **Kotlin `String.hashCode`** seeds the simulator's per-symbol history. It is deterministic, but
+  don't rely on cross-platform identical prices.
+- **iOS hasn't been built or run yet:** no Mac was available. The Swift host, `MainViewController`
+  and Ktor Darwin engine are written but unverified.
+
+## Before you ship a change
+
+1. `./gradlew :androidApp:assembleDebug :composeApp:desktopTest` is green.
+2. For UI changes: render screenshots and look at them (phone and, for layout changes, tablet).
+3. For `data/remote` or rules changes: run the emulator end-to-end test.
+4. Update the README / docs when behaviour, rules or setup change.

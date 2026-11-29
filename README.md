@@ -11,6 +11,17 @@ flexible app bars and the expressive navigation suite. It is **adaptive**: a sho
 phones, a wide navigation rail on tablets, foldables and desktop, and list–detail panes on wide
 windows.
 
+<p align="center">
+  <img src="docs/screenshots/home.png" width="19%" alt="Home" />
+  <img src="docs/screenshots/trade.png" width="19%" alt="Trade" />
+  <img src="docs/screenshots/league.png" width="19%" alt="League rankings" />
+  <img src="docs/screenshots/league-live.png" width="19%" alt="Live trades" />
+  <img src="docs/screenshots/promotion.png" width="19%" alt="Promotion" />
+</p>
+
+**Docs:** [Product](docs/PRODUCT.md) · [Architecture](docs/ARCHITECTURE.md) ·
+[Decisions](docs/DECISIONS.md) · [Contributor & agent guide](CLAUDE.md)
+
 ## Features
 
 Three tabs that mirror the core loop: **how am I doing → trade → who's winning**.
@@ -130,37 +141,9 @@ Because reward is discounted by risk, steady and well-sized gains outrank lucky 
 
 ## Architecture
 
-```
-composeApp/src
-├── commonMain/kotlin/com/papertrading
-│   ├── domain/        Models, TradingEngine (pure order execution), ScoreEngine
-│   ├── data/          market/ (Alpaca client, live source, hub, search), MarketSimulator,
-│   │                  StockCatalog, CompetitorGenerator, LeaguePolicy,
-│   │                  RivalTradingEngine (live rival trading), StateStore,
-│   │                  Trading/Leaderboard repositories (rankings + live ranked feed)
-│   ├── ui/            theme/ components/ onboarding/ home/ markets/ live/ leaderboard/ game/ profile/
-│   ├── App.kt         Session gate + adaptive NavigationSuiteScaffold shell
-│   └── AppGraph.kt    Process-wide DI graph (survives Android config changes)
-├── commonTest/        Trading, scoring, formatting, simulator and persistence tests
-├── androidMain/       Dynamic colour, system back handling
-├── iosMain/           MainViewController (embedded from SwiftUI)
-└── desktopMain/       Desktop preview entry point (developer convenience)
-androidApp/            Android application module (MainActivity, manifest, resources)
-iosApp/                Xcode project (SwiftUI host)
-```
-
-`composeApp` is a KMP library (`com.android.kotlin.multiplatform.library`) and `androidApp` is the
-installable app, which is the module layout AGP 9 requires.
-
-- **Market data** sits behind `MarketDataSource`. Swap `MarketSimulator` for a real provider to
-  trade real symbols. The catalogue uses fictional companies because prices are simulated.
-- **League** rivals come from `CompetitorGenerator` (deterministic history) and then trade live via
-  `RivalTradingEngine`. Each rival's hidden *riskiness* drives position size, stop distance and
-  activity. Their *skill* drives momentum-based stock picking and loss discipline. The market has
-  persistent short-term trends, so that skill is a real edge (`LiveLeagueTest` checks that skilled
-  rivals out-earn unskilled ones). Rival orders go through the same `TradingEngine` and are scored
-  by the same `ScoreEngine` as yours. Replace `LeaderboardRepository`'s rival source
-  with a backend to make the league global across devices.
+A shared `composeApp` KMP library (domain rules → data/repositories → Compose UI), a thin
+`androidApp`, and an `iosApp` Xcode host. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for
+components, data flows, the persistence schema and the Firebase data model.
 
 ## Running
 
@@ -179,6 +162,9 @@ open iosApp/iosApp.xcodeproj
 
 # Tests (JVM)
 ./gradlew :composeApp:desktopTest
+
+# Headless screenshots of the real app → composeApp/build/screenshots
+SCREENSHOTS=1 ./gradlew --no-daemon :composeApp:desktopTest --tests '*Screenshots*'
 ```
 
 For a device build on iOS, set `TEAM_ID` in `iosApp/Configuration/Config.xcconfig`.
@@ -188,8 +174,8 @@ For a device build on iOS, set `TEAM_ID` in `iosApp/Configuration/Config.xcconfi
 Kotlin 2.4.21 · Compose Multiplatform 1.12.2 · Material 3 (CMP) 1.12.0-alpha03 · AGP 9.4.1 ·
 Gradle 9.7.1 · compile SDK 37 · target SDK 36 · min SDK 26 · iOS 16+.
 
-## Roadmap ideas
+## Status and roadmap
 
-- Backend league (Ktor + Postgres) with auth, seasons and friend leagues.
-- Real market data provider; limit/stop orders; fractional shares.
-- Weekly seasons with tier promotion and demotion; achievements.
+See [docs/PRODUCT.md](docs/PRODUCT.md#status) for what's verified (Android build, tests, Firebase
+emulator end-to-end), what still needs a device or config (iOS build, Alpaca keys, Firebase
+project), and the next steps.
