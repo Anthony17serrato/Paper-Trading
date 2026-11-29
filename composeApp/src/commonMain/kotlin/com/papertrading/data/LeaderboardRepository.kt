@@ -1,5 +1,7 @@
 package com.papertrading.data
 
+import com.papertrading.data.remote.HandleClaim
+import com.papertrading.domain.Handles
 import com.papertrading.data.remote.OnlineLeague
 import com.papertrading.data.remote.OnlineStatus
 import com.papertrading.data.remote.RemotePlayer
@@ -377,15 +379,34 @@ class LeaderboardRepository(
             var lastPublished: RemotePlayer? = null
             var lastAt = 0L
             var published: Pair<Long, String>? = null
+            // The handle this device holds in `handles/`; cards are only accepted with a handle you hold.
+            var claimedHandle: String? = null
             combine(trading.account, myGroup) { account, group -> account to group?.me }
                 .collect { (account, me) ->
                     if (account == null) {
-                        published?.let { (w, league) -> runCatching { online.remove(w, league) } }
+                        published?.let { (w, league) -> runCatching { online.remove(w, league, claimedHandle) } }
                         published = null
                         lastPublished = null
+                        claimedHandle = null
                         return@collect
                     }
                     me ?: return@collect
+                    val handle = account.profile.handle
+                    if (handle != claimedHandle) {
+                        when (online.claimHandle(handle, release = claimedHandle)) {
+                            HandleClaim.Claimed -> claimedHandle = handle
+                            // Taken by someone else (a profile made before handles were reserved):
+                            // move to the closest free handle; the profile update publishes again.
+                            HandleClaim.Taken -> {
+                                val taken = online.handlesStartingWith(Handles.stem(handle)) ?: return@collect
+                                val aiHandles = ai.rivals.value.values.flatten().mapTo(HashSet()) { it.account.profile.handle }
+                                val next = Handles.nextAvailable(handle, taken + aiHandles + handle)
+                                trading.updateProfile { it.copy(handle = next) }
+                                return@collect
+                            }
+                            is HandleClaim.Failed -> return@collect // Retried on the next update.
+                        }
+                    }
                     val card = toCard(account, me)
                     val previous = lastPublished
                     val changedNow = previous == null || previous.trades != card.trades || previous.runNumber != card.runNumber ||

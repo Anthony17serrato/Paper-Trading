@@ -268,3 +268,12 @@ tests, needs 2 failures in a row.
   `ON_START` and re-read the current network, then stop on `ON_STOP`. Going offline must last
   3 seconds, which absorbs the brief unvalidated moment after waking or switching Wi-Fi to mobile
   data. Returning to the app also refreshes prices immediately.
+
+### 27. Handles are unique, reserved on the server
+Onboarding used to check a new handle only against the league loaded on the device, so two
+players could share a handle. Handles are now reserved at `handles/{handle} = uid`. The rules let
+a player take a free handle and require every published card to use a handle its author holds, so
+a race between two devices has one winner. The name-based suggestion fills in the closest free
+handle (the lowest number added), and the form says whether a typed handle is available. A
+profile from before this change that finds its handle taken moves to the closest free one. AI
+handles are never offered. Without Firebase config, only AI handles can clash.

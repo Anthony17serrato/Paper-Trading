@@ -10,7 +10,8 @@
             ".write": "auth != null && auth.uid === $uid",
             ".validate": "newData.hasChildren(['displayName', 'handle', 'emoji', 'rating', 'tier', 'week', 'updatedAt'])",
             "displayName": { ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 24" },
-            "handle": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_]{3,20}$/)" },
+            // The handle must be one this player holds in handles/ (so no two players share one).
+            "handle": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_]{3,20}$/) && root.child('handles').child(newData.val()).val() === auth.uid" },
             "emoji": { ".validate": "newData.isString() && newData.val().length <= 8" },
             "bio": { ".validate": "newData.isString() && newData.val().length <= 80" },
             "tier": { ".validate": "newData.isString() && newData.val() === $league" },
@@ -44,6 +45,15 @@
         }
       }
     },
+    // Handle reservations: handles/{handle} = uid. First come, first served: a player can take a
+    // free handle (or rewrite one they hold) and free only their own. Cards must use a held handle.
+    "handles": {
+      ".read": "auth != null",
+      "$handle": {
+        ".write": "auth != null && (newData.exists() ? (newData.val() === auth.uid && (!data.exists() || data.val() === auth.uid)) : data.val() === auth.uid)",
+        ".validate": "newData.isString() && $handle.matches(/^[a-z0-9_]{3,20}$/)"
+      }
+    },
     // All-time board: the top players by career rating, read by signed-in app users.
     "players": {
       ".read": "auth != null",
@@ -53,7 +63,8 @@
         ".write": "auth != null && auth.uid === $uid",
         ".validate": "newData.hasChildren(['displayName', 'handle', 'emoji', 'rating', 'tier', 'updatedAt'])",
         "displayName": { ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 24" },
-        "handle": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_]{3,20}$/)" },
+        // The handle must be one this player holds in handles/ (so no two players share one).
+            "handle": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_]{3,20}$/) && root.child('handles').child(newData.val()).val() === auth.uid" },
         "emoji": { ".validate": "newData.isString() && newData.val().length <= 8" },
         "bio": { ".validate": "newData.isString() && newData.val().length <= 80" },
         "rating": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000" },

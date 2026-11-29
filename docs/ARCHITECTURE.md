@@ -92,6 +92,7 @@ New fields must have defaults; decoding ignores unknown keys.
 ```
 /leagues/{week}/{league}/{uid}: same card, written each week to the league it's in (checked per league-week)
 /leagueIndex/{week}/{league}/{uid}: the card's updatedAt (the tiny node each device checks every minute)
+/handles/{handle}: uid (handle reservations: first come, first served)
 /players/{uid}: {
   displayName, handle, emoji, shape, hue, bio,
   rating, reward, risk, consistency, tier, closedTrades, totalTrades,
@@ -103,7 +104,11 @@ New fields must have defaults; decoding ignores unknown keys.
 
 Rules ([firebase/database.rules.json](../firebase/database.rules.json)): reads need auth; a player
 may write only `/players/{their uid}`; field types, ranges, handle format and the 5-trade cap are
-validated; `.indexOn: rating` supports the top-100 query.
+validated; `.indexOn: rating` supports the top-100 query. Handles are unique: a player can write
+`/handles/{h}` only while it's free (or already theirs) and free only their own, and a card is
+accepted only with a handle its author holds. Onboarding reads `/handles` by key prefix to fill in
+the closest free handle (`alex` → `alex2`), and reserves it before creating the profile. AI handles
+are never offered.
 
 ## Threading and lifecycle
 

@@ -115,7 +115,7 @@ fun App(
                                     LoadingIndicator()
                                 }
                                 SessionState.Onboarding::class -> OnboardingScreen(
-                                    takenHandles = graph.leaderboard.entries.value.map { it.profile.handle }.toSet(),
+                                    handles = graph.handles,
                                     onCreate = graph.trading::createProfile,
                                 )
                                 else -> (session as? SessionState.Active)?.account?.let { MainScaffold(graph, it, debug) }

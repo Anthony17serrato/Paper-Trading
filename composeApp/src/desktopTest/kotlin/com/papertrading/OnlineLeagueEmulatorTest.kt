@@ -1,6 +1,7 @@
 package com.papertrading
 
 import com.papertrading.data.remote.FirebaseConfig
+import com.papertrading.data.remote.HandleClaim
 import com.papertrading.data.remote.FirebaseSession
 import com.papertrading.data.remote.OnlineLeague
 import com.papertrading.data.remote.OnlineStatus
@@ -57,6 +58,13 @@ class OnlineLeagueEmulatorTest {
             withTimeout(20_000) { bob.status.first { it is OnlineStatus.Online } }
 
             val trade = RemoteTrade("t1", "NVDA", "BUY", 3, 140.5, System.currentTimeMillis(), pv = 10_000.0)
+            // Handles are unique: Alice reserves "alice" first; Bob can't take it or publish with it.
+            assertTrue(runCatching { alice.publish(card("Alice Doe", "alice", 612)) }.isFailure, "a card needs a handle you hold")
+            assertEquals(HandleClaim.Claimed, alice.claimHandle("alice"))
+            assertEquals(HandleClaim.Claimed, alice.claimHandle("alice"), "claiming your own handle again is fine")
+            assertEquals(HandleClaim.Taken, bob.claimHandle("alice"))
+            assertEquals(setOf("alice"), bob.handlesStartingWith("ali"))
+            assertTrue(runCatching { bob.publish(card("Bob", "alice", 400)) }.isFailure, "can't publish with someone else's handle")
             alice.publish(card("Alice Doe", "alice", 612, trades = listOf(trade)))
             val aliceUid = assertNotNull(aliceSession).uid
 
@@ -85,9 +93,10 @@ class OnlineLeagueEmulatorTest {
             assertEquals(aliceUid, assertNotNull(aliceSession).uid)
             withTimeout(20_000) { bob.leaguePlayers.first { it[aliceUid]?.weeklyScore == 600 } }
 
-            // Deleting the profile removes the cards.
-            aliceAgain.remove(week, "SILVER")
+            // Deleting the profile removes the cards and frees the handle.
+            aliceAgain.remove(week, "SILVER", handle = "alice")
             withTimeout(20_000) { bob.leaguePlayers.first { aliceUid !in it } }
+            assertEquals(HandleClaim.Claimed, bob.claimHandle("alice"))
         } finally {
             scope.cancel()
         }

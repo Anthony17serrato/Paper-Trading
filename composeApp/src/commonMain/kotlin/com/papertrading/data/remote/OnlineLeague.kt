@@ -20,6 +20,13 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
+/** The result of reserving a handle. */
+sealed interface HandleClaim {
+    data object Claimed : HandleClaim
+    data object Taken : HandleClaim
+    data class Failed(val message: String) : HandleClaim
+}
+
 sealed interface OnlineStatus {
     /** No Firebase config in this build: the league is local to the device. */
     data object Disabled : OnlineStatus
@@ -237,13 +244,56 @@ class OnlineLeague(
         return runCatching { parse(database.get("leagues/$week/$league")).filterKeys { it != auth?.uid } }.getOrDefault(emptyMap())
     }
 
+    /** This device's player id, signing up anonymously on first use. */
+    private suspend fun ensureUid(): String? = auth?.uid ?: run {
+        auth?.idToken()
+        auth?.uid
+    }
+
+    /**
+     * Handles reserved by real players that start with [prefix] (one keyed range read), or null
+     * when the league couldn't be reached. Empty when this build has no online league.
+     */
+    suspend fun handlesStartingWith(prefix: String): Set<String>? {
+        val database = db ?: return emptySet()
+        if (prefix.isEmpty()) return emptySet()
+        return runCatching {
+            ensureUid()
+            val tree = database.get(
+                "handles",
+                listOf("orderBy" to "\"\$key\"", "startAt" to "\"$prefix\"", "endAt" to "\"$prefix\uf8ff\""),
+            )
+            (tree as? JsonObject)?.keys.orEmpty()
+        }.getOrNull()
+    }
+
+    /**
+     * Reserves [handle] for this player (`handles/{handle} = uid`). The rules only allow writing a
+     * free handle (or one this player already holds), so of two players racing, one gets [HandleClaim.Taken].
+     * Releases [release] (a handle this player held before) once the new one is theirs.
+     */
+    suspend fun claimHandle(handle: String, release: String? = null): HandleClaim {
+        val database = db ?: return HandleClaim.Claimed
+        val uid = runCatching { ensureUid() }.getOrNull() ?: return HandleClaim.Failed("Couldn't reach the league")
+        val written = runCatching { database.put("handles/$handle", JsonPrimitive(uid)) }
+        if (written.isFailure) {
+            // Refused: someone else holds it. Or the request failed: say so rather than guess.
+            val owner = runCatching { (database.get("handles/$handle") as? JsonPrimitive)?.takeIf { it.isString }?.content }
+            return when {
+                owner.isFailure -> HandleClaim.Failed("Couldn't check the handle. Try again.")
+                owner.getOrNull() == uid -> HandleClaim.Claimed
+                owner.getOrNull() != null -> HandleClaim.Taken
+                else -> HandleClaim.Failed("Couldn't check the handle. Try again.")
+            }
+        }
+        if (release != null && release != handle) runCatching { database.delete("handles/$release") }
+        return HandleClaim.Claimed
+    }
+
     /** Publishes this device's card: the all-time card and this week's league card. */
     suspend fun publish(player: RemotePlayer) {
         val database = db ?: return
-        val uid = auth?.uid ?: run {
-            auth?.idToken() // Signs up on first use.
-            auth?.uid
-        } ?: return
+        val uid = ensureUid() ?: return
         val json = RealtimeDatabase.json.encodeToJsonElement(RemotePlayer.serializer(), player)
         // One atomic write: the all-time card, this week's league card and its change-index entry.
         database.patch(
@@ -257,13 +307,14 @@ class OnlineLeague(
         )
     }
 
-    /** Removes this device's cards (profile deleted). */
-    suspend fun remove(week: Long, league: String) {
+    /** Removes this device's cards and frees its [handle] (profile deleted). */
+    suspend fun remove(week: Long, league: String, handle: String? = null) {
         val database = db ?: return
         val uid = auth?.uid ?: return
         database.patch(
             buildMap {
                 put("players/$uid", JsonNull)
+                if (handle != null) put("handles/$handle", JsonNull)
                 if (week >= 0) {
                     put("leagues/$week/$league/$uid", JsonNull)
                     put("leagueIndex/$week/$league/$uid", JsonNull)

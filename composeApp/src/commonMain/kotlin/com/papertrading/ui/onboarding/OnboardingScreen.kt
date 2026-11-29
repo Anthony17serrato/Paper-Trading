@@ -1,5 +1,10 @@
 package com.papertrading.ui.onboarding
 
+import com.papertrading.data.HandleRegistry
+import com.papertrading.data.remote.HandleClaim
+import com.papertrading.domain.Handles
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import com.papertrading.LocalAnalytics
 import com.papertrading.AnalyticsEvent
@@ -82,17 +87,21 @@ import com.papertrading.util.formatMoney
 
 private val Emojis = listOf("🦊", "🐺", "🦁", "🐯", "🦉", "🐬", "🐙", "🦄", "🐉", "🦅", "🐼", "🐢", "🚀", "⚡", "🎯", "🌵", "🍀", "💎")
 private val Hues = listOf(150f, 200f, 260f, 300f, 340f, 20f, 45f, 90f)
-private val HandleRegex = Regex("^[a-z0-9_]{3,20}$")
 
 fun interface CreateProfile {
     fun create(displayName: String, handle: String, avatar: Avatar, bio: String, riskAppetite: RiskAppetite)
 }
 
 @Composable
-fun OnboardingScreen(takenHandles: Set<String>, onCreate: CreateProfile) {
+fun OnboardingScreen(handles: HandleRegistry, onCreate: CreateProfile) {
     var name by rememberSaveable { mutableStateOf("") }
     var handle by rememberSaveable { mutableStateOf("") }
     var handleEdited by rememberSaveable { mutableStateOf(false) }
+    // Handles known to be in use (real players' and AI), filled in as the player types.
+    var taken by remember { mutableStateOf(emptySet<String>()) }
+    var checkedStems by remember { mutableStateOf(emptySet<String>()) }
+    var claiming by remember { mutableStateOf(false) }
+    var claimError by remember { mutableStateOf<String?>(null) }
     var bio by rememberSaveable { mutableStateOf("") }
     var emojiIndex by rememberSaveable { mutableIntStateOf(0) }
     var shapeIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -100,15 +109,27 @@ fun OnboardingScreen(takenHandles: Set<String>, onCreate: CreateProfile) {
     var appetite by rememberSaveable { mutableStateOf(RiskAppetite.BALANCED) }
 
     val avatar = Avatar(Emojis[emojiIndex], shapeIndex, hue)
-    val effectiveHandle = if (handleEdited) handle else suggestHandle(name)
+    // Until the player types their own, the handle follows the name: the closest one that's free.
+    val effectiveHandle = if (handleEdited) handle else Handles.nextAvailable(Handles.fromName(name), taken)
+    val stem = Handles.stem(if (handleEdited) handle else Handles.fromName(name))
+    val checked = stem.isEmpty() || stem in checkedStems
+    LaunchedEffect(stem) {
+        if (stem.isEmpty() || stem in checkedStems) return@LaunchedEffect
+        delay(250) // Wait for typing to pause.
+        handles.takenStartingWith(stem)?.let { found ->
+            taken = taken + found
+            checkedStems = checkedStems + stem
+        }
+    }
+    LaunchedEffect(effectiveHandle) { claimError = null }
     val nameError = name.isNotBlank() && name.trim().length !in 2..24
     val handleError = when {
         effectiveHandle.isEmpty() -> null
-        !HandleRegex.matches(effectiveHandle) -> "3–20 lowercase letters, numbers or _"
-        effectiveHandle in takenHandles -> "That handle is taken"
-        else -> null
+        !Handles.isValid(effectiveHandle) -> "3–20 lowercase letters, numbers or _"
+        effectiveHandle in taken -> "@$effectiveHandle is taken. Try @${Handles.nextAvailable(effectiveHandle, taken)}"
+        else -> claimError
     }
-    val canSubmit = name.trim().length in 2..24 && effectiveHandle.isNotEmpty() && handleError == null
+    val canSubmit = name.trim().length in 2..24 && effectiveHandle.isNotEmpty() && handleError == null && !claiming
 
     // After the form, explain the Friday notification before the system prompt (only if it can still be asked).
     val notifications = LocalPlatformNotifications.current
@@ -122,10 +143,20 @@ fun OnboardingScreen(takenHandles: Set<String>, onCreate: CreateProfile) {
     }
     val submit: () -> Unit = {
         if (canSubmit) {
-            if (notifications == null) {
-                create()
-            } else {
-                scope.launch { if (notifications.access() == NotificationAccess.NOT_ASKED) explainNotifications = true else create() }
+            scope.launch {
+                // Reserve the handle first: if someone took it meanwhile, the field moves to the next free one.
+                claiming = true
+                val claim = handles.claim(effectiveHandle)
+                claiming = false
+                when (claim) {
+                    HandleClaim.Claimed -> when {
+                        notifications == null -> create()
+                        notifications.access() == NotificationAccess.NOT_ASKED -> explainNotifications = true
+                        else -> create()
+                    }
+                    HandleClaim.Taken -> taken = taken + effectiveHandle
+                    is HandleClaim.Failed -> claimError = claim.message
+                }
             }
         }
     }
@@ -181,13 +212,17 @@ fun OnboardingScreen(takenHandles: Set<String>, onCreate: CreateProfile) {
                             value = effectiveHandle,
                             onValueChange = {
                                 handleEdited = true
-                                handle = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' }.take(20)
+                                handle = Handles.clean(it)
                             },
                             label = { Text("Handle") },
                             prefix = { Text("@") },
                             singleLine = true,
                             isError = handleError != null,
-                            supportingText = if (handleError != null) ({ Text(handleError) }) else null,
+                            supportingText = when {
+                                handleError != null -> ({ Text(handleError) })
+                                effectiveHandle.isNotEmpty() && checked -> ({ Text("@$effectiveHandle is available") })
+                                else -> null
+                            },
                             shape = MaterialTheme.shapes.large,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -337,6 +372,3 @@ private fun Hero(avatar: Avatar, modifier: Modifier) {
 private fun Label(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
 }
-
-private fun suggestHandle(name: String): String =
-    name.lowercase().filter { it in 'a'..'z' || it in '0'..'9' }.take(20)

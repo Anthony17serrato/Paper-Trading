@@ -1,6 +1,8 @@
 package com.papertrading
 
 import com.papertrading.data.NetworkMonitor
+import com.papertrading.data.AppHandles
+import com.papertrading.data.HandleRegistry
 import kotlinx.coroutines.flow.combine
 import io.ktor.client.plugins.HttpTimeout
 import com.papertrading.data.feed.FeedMarketData
@@ -68,6 +70,9 @@ class AppGraph private constructor(storageDirectory: String, feedHttp: HttpClien
         onSession = trading::saveFirebaseSession,
     )
     val leaderboard = LeaderboardRepository(ai, trading, market, online, scope)
+
+    /** Unique handles: reserved online, never an AI's. */
+    val handles: HandleRegistry = AppHandles(online, ai)
 
     /**
      * For the Friday-close notification: waits (up to [timeoutMillis]) until the leaderboard has

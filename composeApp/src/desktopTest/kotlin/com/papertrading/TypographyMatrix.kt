@@ -107,9 +107,9 @@ class TypographyMatrix {
 
         configs.forEach { c ->
             // Onboarding: the first screen, and the whole scrolling form in one tall frame.
-            shot(c, "0-onboarding") { Themed { OnboardingScreen(takenHandles = emptySet(), onCreate = { _, _, _, _, _ -> }) } }
+            shot(c, "0-onboarding") { Themed { OnboardingScreen(handles = com.papertrading.data.LocalHandles(), onCreate = { _, _, _, _, _ -> }) } }
             shot(c, "0-onboarding-notifications") { Themed { NotificationsStep(onEnable = {}, onSkip = {}) } }
-            shot(c, "0-onboarding-full", heightDp = 2600) { Themed { OnboardingScreen(takenHandles = emptySet(), onCreate = { _, _, _, _, _ -> }) } }
+            shot(c, "0-onboarding-full", heightDp = 2600) { Themed { OnboardingScreen(handles = com.papertrading.data.LocalHandles(), onCreate = { _, _, _, _, _ -> }) } }
             shot(c, "1-home-shell") { App(graph, debug = PlatformDebug()) }
             shot(c, "2-profile") { Themed { ProfileScreen(graph, graph.trading.account.value ?: account, onBack = {}) } }
             shot(c, "3-trade") { Themed { MarketsScreen(graph, account, selectedSymbol = null, onSelect = {}) } }
