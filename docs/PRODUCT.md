@@ -52,6 +52,9 @@ Material 3 Expressive UI.
     buying power and position size.
 15. **Explain before asking for notifications:** an onboarding step (and a Profile setting) says
     the only notification is the Friday result, before any system prompt.
+16. **Real data only:** real prices and a real-price AI league from one free feed. No simulated or
+    offline fallbacks; the app says when it's offline. Leagues are truly multiplayer: real players
+    take seats, and AI only fill the empty ones.
 
 ## Game rules (summary)
 
@@ -81,7 +84,8 @@ Details and exact numbers are in the README ("Game rules", "The risk/reward scor
   - Home says where you stand ("Promotion zone: on track for Gold", countdown to Friday) and what
     the next league unlocks.
   - Disabled Copy buttons say why ("Not held", "Run over").
-- **Honest data:** simulated prices are labelled as such, and AI is labelled as AI.
+- **Honest data:** prices are real (labelled 15-minute delayed), every AI trade happened at a real price,
+  and AI is labelled as AI.
 
 ## Status
 
@@ -90,8 +94,7 @@ Details and exact numbers are in the README ("Game rules", "The risk/reward scor
 | Android | Builds (AGP 9.4.1, SDK 37); debug APK shared for testing. |
 | iOS | Code and Xcode project written; **not yet built** (needs a Mac). |
 | Search | All ≈4,400 listed US stocks bundled; punctuation-insensitive matching (tested). |
-| Free delayed prices (Stooq) | Implemented with per-stock simulated fallback; tested against a mock server. **Unverified against the real service**: this environment can't reach stooq.com, so check on a device. |
-| Real-time market data (Alpaca) | Implemented and tested against a mock server; **needs a real key check on device.** |
+| Real prices + AI league (feed) | Live: the job publishes to GitHub Pages every 15 minutes in market hours (first run verified). The app reads it; tests use a mock feed. **Needs a check on a device against the live feed.** |
 | Weekly result notification | Android: WorkManager job after Friday's close, built but **not yet seen firing on a device**. iOS: repeating local notification, unbuilt. |
 | Online league (Firebase) | Implemented and verified end-to-end on the emulators; **needs the owner's Firebase project config** (`FIREBASE_API_KEY`, `FIREBASE_DATABASE_URL`). |
 
@@ -99,10 +102,10 @@ Details and exact numbers are in the README ("Game rules", "The risk/reward scor
 
 - **Anti-cheat:** the Spark plan has no server code, so scores are computed on-device and trusted.
   Moving scoring and validation to Cloud Functions needs the Blaze plan.
-- **AI traders per device:** each device simulates its own AI league, so AI standings differ
-  across devices. A server-side AI league would make them shared.
-- **Market data keys:** users enter their own Alpaca keys. For a public launch, proxy market data
-  through a backend with one server key.
+- **Market data licensing:** check Alpaca's terms on showing its data to other people before a
+  public launch.
+- **Scheduler:** GitHub may start scheduled runs late. The Mac mini could run the feed job from
+  `cron` on time, and later host the league.
 - **Accounts:** anonymous auth ties a player to a device. Add account linking (Google/Apple
   sign-in) to move between devices.
 - **Seasons:** periodic league resets with rewards; weekly leagues; friends leagues.

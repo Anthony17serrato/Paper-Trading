@@ -15,9 +15,9 @@ ui/  (Compose, Material 3 Expressive)
   │  collects StateFlows, calls repository methods
   ▼
 data/  repositories & sources (coroutines, StateFlow)
-  │  TradingRepository   LeaderboardRepository   RivalTradingEngine
-  │  MarketDataHub ─┬─ AlpacaMarketData (live)        OnlineLeague (Firebase)
-  │                 └─ MarketSimulator (offline)
+  │  TradingRepository   LeaderboardRepository   Connectivity
+  │  FeedMarketData ─┐                             OnlineLeague (Firebase)
+  │  AiLeague ───────┴─ FeedClient ── static feed on GitHub Pages (docs/FEED.md)
   ▼
 domain/  pure Kotlin rules (no I/O)
      TradingEngine   ScoreEngine   Progression   Models
@@ -37,13 +37,10 @@ All background work runs in one `SupervisorJob` scope on `Dispatchers.Default`.
 | `Progression` | Game layer: `$10,000` start, `TradingPower` per league (leverage, max position), buying power, promotion, margin call, bust, `newRun` (archives a `RunSummary`). |
 | `TradingRepository` | Owns `PersistedState` (account, settings, retired AI ids, Firebase session). Places orders with limits, samples equity every 10s, enforces rules every 2s (bust → margin call → promotion), and emits `GameEvent`s and the user's `TradeEvent`s. Persists with a 300 ms debounce. |
 | `StateStore` | Atomic JSON file (`paper_trading_state.json`) via kotlinx-io + kotlinx.serialization. |
-| `MarketDataHub` | The app's single `MarketDataSource`. It switches between `AlpacaMarketData` and `DelayedMarketData` whenever the Alpaca keys in settings change. It also exposes `status`, `search` and `track` (adds searched symbols and persists them to the watchlist). |
-| `AlpacaMarketData` | Bootstrap: 60 days of daily bars (1M chart + measured volatility), 5 days of 5-minute bars (latest session = 1D chart), snapshots. Then polls snapshots every 3s, appends a history point per minute, and checks the market clock every 5 min. Search uses the asset list (listed exchanges). |
-| `MarketSimulator` | Offline GBM with a persistent AR(1) momentum term over `StockCatalog`'s real companies. Any directory stock can be `track`ed and is seeded from its reference price. |
-| `DelayedMarketData` | Default (no keys): overlays Stooq's free delayed quotes and daily closes on the simulator, stock by stock, with backoff when Stooq fails. Status `Delayed` while any real price is in use. |
+| `FeedMarketData` | The app's single `MarketDataSource`: reads `quotes.json` every minute (15 s while unreachable) and the chart bars for the catalog, watchlist, holdings and the stock being viewed. Change is against the previous close. Status `Delayed(marketOpen, asOf)` or `Error`. |
 | `SymbolDirectory` / `SymbolSearch` | Bundled ≈4,400 US listings; ranked, punctuation-insensitive matching (exact ticker → ticker prefix → name prefix → word → contains). |
-| `RivalTradingEngine` | AI league: every 0.6–2s one rival acts. Activity is weighted by riskiness and skill. Take-profit / stop-loss / time-out exits; skilled rivals pick by momentum. |
-| `CompetitorGenerator` | 174 stable AI (29 per league, stronger higher up). Histories sit on absolute 12-hour slots since a fixed career start, so all devices agree on past results. |
+| `AiLeague` | The AI league from the feed. Replays each AI's published trades through `TradingEngine`, so they're scored like players. Reveals a window's trades over the next window (`visibleAt = ts + (asOf - windowStart)`) and emits them for the live feed. `leagueAt(league, cutoff)` gives the standings at a week's close. |
+| `Connectivity` | Online/offline from the app's own requests: network failure means offline, any HTTP answer means online. The UI shows a banner and pauses trading, copying and joining. |
 | `LeaderboardRepository` | Three views. **`myGroup`**: you, real players in your league-week and AI filling the seats, ranked by weekly score with zones. **`entries`**: the all-time board by career rating. **`browse(league)`**: another league's group. It also settles weeks at Friday's close (`completeWeeks`), builds the live feed and publishes your cards (all-time and league-week). |
 | `OnlineLeague` | Firebase: anonymous `FirebaseAuth` (REST, persisted refresh token) and `RealtimeDatabase` (REST). Checks its league-week every minute: reads the `leagueIndex` change index, then downloads only changed cards. No connection stays open. The all-time board (top 100 by rating) is a one-off read every 5 minutes. |
 
@@ -84,7 +81,7 @@ immediately after a trade, and otherwise at most every 5 minutes as scores drift
 version, account { profile, startingBalance, cash, positions[], trades[], equityHistory[],
                    runNumber, runStartedAt, league, leagueWeek, weekStartEquity, peakTier,
                    leagueHistory[LeagueResult], lastSeenResultWeek, busted, pastRuns[RunSummary] },
-settings { dynamicColor, themeMode, alpacaKeyId, alpacaSecret, watchlist[] },
+settings { dynamicColor, themeMode, watchlist[] },
 retiredAiIds[], firebaseSession { uid, refreshToken }
 ```
 
@@ -120,9 +117,8 @@ validated; `.indexOn: rating` supports the top-100 query.
 
 | Kind | Where | Notes |
 | --- | --- | --- |
-| Domain rules | `commonTest` | Trading, scoring, progression, league policy, formatting, simulator. |
-| Live AI league | `LiveLeagueTest` | Books stay consistent; skilled rivals out-earn unskilled ones (so the momentum edge is real). |
-| Market data | `MarketDataTest` | Alpaca client and source against Ktor `MockEngine` (documented response shapes); search ranking. |
+| Domain rules | `commonTest` | Trading, scoring, progression, league policy and seating, formatting. |
+| Feed | `FeedTest` | Feed parsing, prices and charts, offline detection, AI trickle-in and week-close standings against Ktor `MockEngine`. The job itself: `tools/feed/tests`. |
 | Persistence | `StateStoreTest` | Round-trips via a temporary directory. |
 | Backend | `OnlineLeagueEmulatorTest` (desktop) | Two "devices" against the Auth + Database emulators with the real rules. Gated by `FIREBASE_EMULATOR_HOST`. |
 | Visual | `Screenshots` (desktop) | Renders the real app headlessly with `ImageComposeScene`. Gated by `SCREENSHOTS=1`. |

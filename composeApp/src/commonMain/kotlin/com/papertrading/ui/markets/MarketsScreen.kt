@@ -207,10 +207,8 @@ private fun MarketList(
 
     val gainers = quotes.values.count { it.change >= 0 }
     val subtitle = when (val st = status) {
-        MarketStatus.Simulated -> "Simulated prices"
-        MarketStatus.Delayed -> "Prices delayed ~15 min"
-        MarketStatus.Connecting -> "Connecting to live market data…"
-        is MarketStatus.Live -> if (st.marketOpen) "Live · $gainers of ${quotes.size} up today" else "Market closed · last prices"
+        MarketStatus.Connecting -> "Loading prices…"
+        is MarketStatus.Delayed -> if (st.marketOpen) "15-min delayed · $gainers of ${quotes.size} up today" else "Market closed · last prices"
         is MarketStatus.Error -> st.message
     }
 
@@ -222,7 +220,7 @@ private fun MarketList(
                 title = { Text("Trade") },
                 subtitle = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (status is MarketStatus.Live || status == MarketStatus.Simulated || status == MarketStatus.Delayed) {
+                        if (status is MarketStatus.Delayed) {
                             LiveDot()
                             Spacer(Modifier.width(6.dp))
                         }

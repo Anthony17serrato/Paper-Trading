@@ -138,3 +138,24 @@ object LeagueStandings {
             )
             .mapIndexed { i, m -> (i + 1) to m }
 }
+
+/**
+ * Seating for a league-week, computed identically on every device (docs/FEED.md, "Seats"): real
+ * players ordered by join time, then id, fill groups of [LeagueRules.GROUP_SIZE]. Only the last
+ * group has empty seats, and AI fill those. A new real player takes the next seat, replacing an AI.
+ */
+object LeagueSeating {
+    data class Seat(val joinedAt: Long, val id: String)
+
+    /** The real players in [me]'s group (or the last group when browsing) and how many AI seats it has. */
+    data class Group(val players: List<Seat>, val aiSeats: Int)
+
+    fun groupFor(players: List<Seat>, me: String?): Group {
+        val groups = players.sortedWith(compareBy<Seat> { it.joinedAt }.thenBy { it.id }).chunked(LeagueRules.GROUP_SIZE)
+        if (groups.isEmpty()) return Group(emptyList(), LeagueRules.GROUP_SIZE)
+        val mine = groups.firstOrNull { group -> group.any { it.id == me } } ?: groups.last()
+        val aiSeats = if (mine === groups.last()) LeagueRules.GROUP_SIZE - mine.size else 0
+        return Group(mine, aiSeats)
+    }
+}
+

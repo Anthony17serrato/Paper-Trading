@@ -1,5 +1,6 @@
 package com.papertrading.ui.onboarding
 
+import com.papertrading.ui.components.LocalOnline
 import com.papertrading.PlatformBackHandler
 import com.papertrading.NotificationAccess
 import com.papertrading.LocalPlatformNotifications
@@ -256,7 +257,8 @@ fun OnboardingScreen(takenHandles: Set<String>, onCreate: CreateProfile) {
 
                         Button(
                             onClick = submit,
-                            enabled = canSubmit,
+                            // Joining publishes a profile, so it needs a connection.
+                            enabled = canSubmit && LocalOnline.current,
                             shapes = ButtonDefaults.shapes(),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                         ) {
@@ -310,7 +312,7 @@ private fun Hero(avatar: Avatar, modifier: Modifier) {
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "Trade a simulated market risk-free. Climb the ranks with a risk-adjusted score.",
+                "Trade real US stocks with paper money, risk-free. Climb the leagues with a risk-adjusted score.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                 textAlign = TextAlign.Center,

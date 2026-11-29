@@ -1,0 +1,164 @@
+package com.papertrading.data.feed
+
+import com.papertrading.data.MarketDataSource
+import com.papertrading.data.MarketStatus
+import com.papertrading.data.StockCatalog
+import com.papertrading.data.WatchedSymbol
+import com.papertrading.data.market.SymbolDirectory
+import com.papertrading.data.market.SymbolMatch
+import com.papertrading.data.market.SymbolSearch
+import com.papertrading.domain.Quote
+import com.papertrading.domain.Sector
+import com.papertrading.domain.Stock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * The app's market: real prices from the shared 15-minute feed (docs/FEED.md), nothing simulated.
+ *
+ * `quotes.json` is checked every minute (every 15 seconds while it can't be reached). The market
+ * shown is the catalog plus every symbol the player cares about ([interest]: watchlist and
+ * holdings) and the one being viewed. Charts (`bars/…`) load for those symbols and refresh when a
+ * new feed is published.
+ */
+class FeedMarketData(
+    private val feed: FeedClient,
+    /** Symbols the player holds or watches; always priced and charted. */
+    private val interest: Flow<Set<String>>,
+    /** Persists a symbol the player added through search. */
+    private val onWatch: (WatchedSymbol) -> Unit,
+    private val pollMillis: Long = POLL_MILLIS,
+    private val retryMillis: Long = RETRY_MILLIS,
+) : MarketDataSource {
+
+    private val _quotes = MutableStateFlow<Map<String, Quote>>(emptyMap())
+    override val quotes: StateFlow<Map<String, Quote>> = _quotes.asStateFlow()
+
+    private val _status = MutableStateFlow<MarketStatus>(MarketStatus.Connecting)
+    override val status: StateFlow<MarketStatus> = _status.asStateFlow()
+
+    private val wanted = MutableStateFlow(StockCatalog.stocks.map { it.symbol }.toSet())
+    private val names = HashMap<String, String>()
+    private val bars = MutableStateFlow<Map<String, FeedBars>>(emptyMap())
+    private val barsAsOf = HashMap<String, Long>()
+    private var latest: FeedQuotes? = null
+    private var job: Job? = null
+    private var scope: CoroutineScope? = null
+
+    override fun start(scope: CoroutineScope) {
+        if (job?.isActive == true) return
+        this.scope = scope
+        scope.launch { interest.collect { symbols -> addWanted(symbols) } }
+        job = scope.launch {
+            while (true) {
+                val ok = refresh()
+                delay(if (ok) pollMillis else retryMillis)
+            }
+        }
+    }
+
+    override fun stop() {
+        job?.cancel()
+    }
+
+    /** One check of the feed. Returns false when it couldn't be read. */
+    private suspend fun refresh(): Boolean = try {
+        val fresh = feed.quotes()
+        val changed = fresh.meta.asOf != latest?.meta?.asOf
+        latest = fresh
+        _status.value = MarketStatus.Delayed(fresh.meta.marketOpen, fresh.meta.asOf)
+        rebuild()
+        if (changed) refreshBars(wanted.value)
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        _status.value = MarketStatus.Error(if (e is FeedHttpException) "Prices are unavailable right now" else "No internet connection")
+        false
+    }
+
+    private suspend fun refreshBars(symbols: Collection<String>) {
+        val asOf = latest?.meta?.asOf ?: return
+        for (symbol in symbols) {
+            if (barsAsOf[symbol] == asOf || latest?.prices?.containsKey(symbol) != true) continue
+            try {
+                val loaded = feed.bars(symbol)
+                barsAsOf[symbol] = asOf
+                bars.update { it + (symbol to loaded) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Keep the previous chart; the next feed update retries.
+            }
+        }
+        rebuild()
+    }
+
+    private fun addWanted(symbols: Set<String>) {
+        val added = symbols - wanted.value
+        if (added.isEmpty()) return
+        wanted.update { it + added }
+        rebuild()
+        scope?.launch { refreshBars(added) }
+    }
+
+    /** Recomputes the visible market from the latest feed and loaded charts. */
+    private fun rebuild() {
+        val prices = latest?.prices ?: return
+        val charts = bars.value
+        _quotes.value = wanted.value.mapNotNull { symbol ->
+            val p = prices[symbol] ?: return@mapNotNull null
+            val chart = charts[symbol]
+            symbol to Quote(
+                stock = stockFor(symbol),
+                price = p.price,
+                // Change is measured against the previous close, like a brokerage app.
+                open = p.previousClose,
+                history = (chart?.day?.map { it.second }.orEmpty() + p.price).ifEmpty { listOf(p.price) },
+                dailyCloses = chart?.month?.map { it.second }.orEmpty(),
+                isLive = true,
+                isDelayed = true,
+            )
+        }.toMap()
+    }
+
+    private fun stockFor(symbol: String): Stock =
+        StockCatalog.bySymbol[symbol]
+            ?: SymbolDirectory.bySymbol[symbol]?.toStock()
+            ?: Stock(symbol, names[symbol] ?: symbol, Sector.OTHER, 0.0, 0.4, 0.0)
+
+    /** Price of any symbol in the feed, even ones not in the visible market (e.g. other players' holdings). */
+    fun priceOf(symbol: String): Double? = latest?.prices?.get(symbol)?.price
+
+    override suspend fun search(query: String): List<SymbolMatch> = withContext(Dispatchers.Default) {
+        val listed = latest?.prices?.keys.orEmpty()
+        val shown = _quotes.value.values.map { SymbolMatch(it.symbol, it.stock.name, tracked = true) }
+        // Only symbols the feed actually prices are offered.
+        SymbolSearch.rank(query, shown + SymbolDirectory.matches.filter { listed.isEmpty() || it.symbol in listed })
+    }
+
+    override fun track(symbol: String, name: String) {
+        names[symbol] = name
+        if (symbol !in wanted.value) onWatch(WatchedSymbol(symbol, name))
+        addWanted(setOf(symbol))
+    }
+
+    override fun focus(symbol: String) {
+        addWanted(setOf(symbol))
+    }
+
+    companion object {
+        const val POLL_MILLIS = 60_000L
+        const val RETRY_MILLIS = 15_000L
+    }
+}

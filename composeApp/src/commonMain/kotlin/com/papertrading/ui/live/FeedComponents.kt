@@ -87,7 +87,7 @@ fun FeedRow(
     val dark = AppTheme.isDark
     val trade = item.trade
     val buy = trade.side == TradeSide.BUY
-    val fresh = now - trade.timestamp < FRESH_MILLIS
+    val fresh = now - item.shownAt < FRESH_MILLIS
     val background by animateColorAsState(
         when {
             fresh -> MaterialTheme.colorScheme.tertiaryContainer
@@ -195,7 +195,7 @@ fun FeedRow(
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
             Text(
-                formatAge(trade.timestamp, now),
+                formatAge(item.shownAt, now),
                 style = MaterialTheme.typography.labelMedium,
                 color = if (fresh) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = if (fresh) FontWeight.Bold else FontWeight.Normal,
@@ -219,8 +219,9 @@ sealed interface CopyState {
 /**
  * Buys need an active run; sells also need a position in the symbol. Your own trades show no Copy button.
  */
-fun copyState(item: FeedItem, account: Account): CopyState {
+fun copyState(item: FeedItem, account: Account, online: Boolean = true): CopyState {
     if (item.isCurrentUser) return CopyState.Hidden
+    if (!online) return CopyState.Blocked("Offline")
     return when (item.trade.side) {
         TradeSide.BUY -> if (account.busted) CopyState.Blocked("Run over") else CopyState.Allowed
         TradeSide.SELL -> when {

@@ -1,5 +1,6 @@
 package com.papertrading.ui.markets
 
+import com.papertrading.ui.components.LocalOnline
 import com.papertrading.ui.components.FadingActions
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
@@ -67,9 +68,6 @@ import com.papertrading.util.formatPercent
 import kotlinx.coroutines.launch
 
 private enum class ChartRange(val label: String) {
-    ONE_MINUTE("1m"),
-    FIVE_MINUTES("5m"),
-    TEN_MINUTES("10m"),
     DAY("1D"),
     MONTH("1M"),
 }
@@ -86,11 +84,13 @@ fun StockDetail(
     onOpenTrader: (String) -> Unit = {},
 ) {
     val market = AppTheme.marketColors
+    val online = LocalOnline.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val ranges = if (quote.isLive) listOf(ChartRange.DAY, ChartRange.MONTH) else listOf(ChartRange.ONE_MINUTE, ChartRange.FIVE_MINUTES, ChartRange.TEN_MINUTES)
-    var chosenRange by rememberSaveable { mutableStateOf(ranges[if (quote.isLive) 0 else 1]) }
-    val range = if (chosenRange in ranges) chosenRange else ranges.first()
+    // Prices are 15-minute delayed: today's 15-minute closes, or a month of daily closes.
+    val ranges = ChartRange.entries
+    var range by rememberSaveable { mutableStateOf(ChartRange.DAY) }
+    LaunchedEffect(quote.symbol) { graph.market.focus(quote.symbol) }
     var scrubIndex by remember { mutableStateOf<Int?>(null) }
     var ticket by remember { mutableStateOf<TicketRequest?>(null) }
     LaunchedEffect(ticketRequest) {
@@ -110,9 +110,6 @@ fun StockDetail(
     }
 
     val series = when (range) {
-        ChartRange.ONE_MINUTE -> quote.history.takeLast(60)
-        ChartRange.FIVE_MINUTES -> quote.history.takeLast(300)
-        ChartRange.TEN_MINUTES -> quote.history.takeLast(600)
         ChartRange.DAY -> quote.history
         ChartRange.MONTH -> (quote.dailyCloses.dropLast(1) + quote.price).takeLast(22)
     }
@@ -164,13 +161,13 @@ fun StockDetail(
                 ) {
                     FilledTonalButton(
                         onClick = { ticket = TicketRequest(TradeSide.SELL) },
-                        enabled = position != null,
+                        enabled = position != null && online,
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f).heightIn(min = 56.dp),
                     ) { Text("Sell", style = MaterialTheme.typography.titleMedium) }
                     Button(
                         onClick = { ticket = TicketRequest(TradeSide.BUY) },
-                        enabled = !account.busted,
+                        enabled = !account.busted && online,
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f).heightIn(min = 56.dp),
                     ) {
@@ -201,10 +198,8 @@ fun StockDetail(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             when {
-                                scrubIndex != null && !quote.isLive -> "${series.size - 1 - scrubIndex!!}s ago"
                                 range == ChartRange.DAY -> "today"
-                                range == ChartRange.MONTH -> "past month"
-                                else -> "past ${range.label}"
+                                else -> "past month"
                             },
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -225,7 +220,7 @@ fun StockDetail(
                 ConnectedToggleGroup(
                     options = ranges,
                     selected = range,
-                    onSelect = { chosenRange = it },
+                    onSelect = { range = it },
                     label = { it.label },
                     modifier = Modifier.fillMaxWidth(),
                     showCheck = false,
@@ -276,7 +271,7 @@ fun StockDetail(
                             item = item,
                             now = now,
                             onClick = { onOpenTrader(item.profile.id) },
-                            copy = copyState(item, account),
+                            copy = copyState(item, account, LocalOnline.current),
                             onCopy = { ticket = item.toTicketRequest() },
                         )
                     }

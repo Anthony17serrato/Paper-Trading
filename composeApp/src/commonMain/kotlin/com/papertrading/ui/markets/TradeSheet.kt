@@ -1,5 +1,6 @@
 package com.papertrading.ui.markets
 
+import com.papertrading.ui.components.LocalOnline
 import com.papertrading.ui.components.isLargeText
 import com.papertrading.ui.components.fitting
 import androidx.compose.foundation.layout.heightIn
@@ -216,6 +217,8 @@ fun TradeSheet(
                         is TradeResult.Rejected -> error = result.reason.message
                     }
                 },
+                // Orders need current prices: paused while offline.
+                enabled = LocalOnline.current,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
             ) {

@@ -1,5 +1,6 @@
 package com.papertrading.ui.profile
 
+import com.papertrading.util.formatRelativeTime
 import androidx.compose.material.icons.rounded.NotificationsActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -170,12 +171,7 @@ fun ProfileScreen(graph: AppGraph, account: Account, onBack: () -> Unit) {
             }
             item(key = "market-data") {
                 val status by graph.market.status.collectAsState()
-                MarketDataCard(
-                    settings = settings,
-                    status = status,
-                    onSave = { keyId, secret -> graph.trading.updateSettings { it.copy(alpacaKeyId = keyId.trim(), alpacaSecret = secret.trim()) } },
-                    onDisconnect = { graph.trading.updateSettings { it.copy(alpacaKeyId = "", alpacaSecret = "") } },
-                )
+                MarketDataCard(status)
             }
             item(key = "how") { HowScoringWorksCard() }
             debugActions?.let { actions ->
@@ -402,65 +398,27 @@ private fun RunRow(title: String, tier: Tier, totalReturn: Double, rating: Int?,
     }
 }
 
-/** Connect real market data (Alpaca). Keys never leave the device except to call Alpaca. */
+/** Where prices come from: one shared, real, ~15-minute-delayed feed for everyone. */
 @Composable
-private fun MarketDataCard(
-    settings: AppSettings,
-    status: MarketStatus,
-    onSave: (String, String) -> Unit,
-    onDisconnect: () -> Unit,
-) {
-    var keyId by remember(settings.alpacaKeyId) { mutableStateOf(settings.alpacaKeyId) }
-    var secret by remember(settings.alpacaSecret) { mutableStateOf(settings.alpacaSecret) }
-    val market = AppTheme.marketColors
+private fun MarketDataCard(status: MarketStatus) {
     val (statusText, statusColor) = when (status) {
-        MarketStatus.Simulated -> "Simulated prices" to MaterialTheme.colorScheme.onSurfaceVariant
-        MarketStatus.Delayed -> "Free prices, delayed ~15 min" to MaterialTheme.colorScheme.onSurfaceVariant
-        MarketStatus.Connecting -> "Connecting…" to MaterialTheme.colorScheme.onSurfaceVariant
-        is MarketStatus.Live -> (if (status.marketOpen) "Live · market open" else "Live · market closed") to market.gain
+        MarketStatus.Connecting -> "Loading prices…" to MaterialTheme.colorScheme.onSurfaceVariant
+        is MarketStatus.Delayed ->
+            "${if (status.marketOpen) "Market open" else "Market closed"} · updated ${formatRelativeTime(status.asOf)}" to
+                MaterialTheme.colorScheme.onSurfaceVariant
         is MarketStatus.Error -> status.message to MaterialTheme.colorScheme.error
     }
     SectionCard {
-        Text("Real-time market data", style = MaterialTheme.typography.titleLarge)
+        Text("Market data", style = MaterialTheme.typography.titleLarge)
         Text(statusText, style = MaterialTheme.typography.labelLarge, color = statusColor)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Prices are free and delayed about 15 minutes. For real-time prices, add a free Alpaca key " +
-                "(alpaca.markets → paper trading → API keys). Keys are stored only on this device.",
+            "Real prices for every US stock, delayed about 15 minutes and refreshed every 15 minutes while the " +
+                "market is open. Everyone in the league trades on the same prices, and every AI trader's trades " +
+                "happened at real prices too.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = keyId,
-            onValueChange = { keyId = it },
-            label = { Text("API key ID") },
-            singleLine = true,
-            shape = MaterialTheme.shapes.large,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = secret,
-            onValueChange = { secret = it },
-            label = { Text("Secret key") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            shape = MaterialTheme.shapes.large,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { onSave(keyId, secret) },
-                enabled = keyId.isNotBlank() && secret.isNotBlank() &&
-                    (keyId.trim() != settings.alpacaKeyId || secret.trim() != settings.alpacaSecret),
-                shapes = ButtonDefaults.shapes(),
-            ) { Text("Connect") }
-            if (settings.hasMarketDataKeys) {
-                TextButton(onClick = onDisconnect) { Text("Use free delayed prices") }
-            }
-        }
     }
 }
 

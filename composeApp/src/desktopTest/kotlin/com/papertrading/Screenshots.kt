@@ -19,6 +19,7 @@ import com.papertrading.domain.Tier
 import com.papertrading.domain.TradeSide
 import com.papertrading.ui.game.WeeklyResultScreen
 import com.papertrading.ui.debug.PlatformDebug
+import com.papertrading.ui.components.NoConnectionScreen
 import com.papertrading.ui.onboarding.NotificationsStep
 import com.papertrading.ui.debug.DebugActions
 import com.papertrading.ui.debug.DebugMenuCard
@@ -68,7 +69,7 @@ class Screenshots {
         if (!enabled) return
         out.mkdirs()
         val state = File(out, "state").apply { deleteRecursively(); mkdirs() }
-        val graph = AppGraph.get(state.absolutePath)
+        val graph = AppGraph.get(state.absolutePath, FakeFeed.client())
         Thread.sleep(500)
         graph.trading.createProfile("Anthony S", "anthonys", Avatar("🦊", 0, 150f), "Momentum with discipline", RiskAppetite.BALANCED)
         Thread.sleep(300)
@@ -116,7 +117,16 @@ class Screenshots {
         Thread.sleep(2500)
         t = scene.frames(t, 1500)
         scene.save("league-browse", t)
+        // Offline: the banner over the last data, with trading paused.
+        graph.connectivity.unreachable()
+        t = scene.frames(t, 900)
+        scene.save("offline-banner", t)
+        graph.connectivity.reachable()
         scene.close()
+
+        val noConnection = ImageComposeScene(w, h, Density(density)) { PaperTradingTheme { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) { NoConnectionScreen() } } }
+        noConnection.save("offline-first-launch", noConnection.frames(0, 800))
+        noConnection.close()
 
         // Full-screen weekly results: promotion (mid-confetti), a hold and a demotion, plus a tablet.
         fun result(name: String, r: LeagueResult, width: Int = w, height: Int = h, settled: Int = 1) {

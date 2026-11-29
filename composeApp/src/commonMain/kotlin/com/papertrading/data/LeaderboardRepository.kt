@@ -11,6 +11,7 @@ import com.papertrading.domain.LeagueCalendar
 import com.papertrading.domain.LeagueResult
 import com.papertrading.domain.LeagueRules
 import com.papertrading.domain.LeagueStandings
+import com.papertrading.domain.LeagueSeating
 import com.papertrading.domain.PerformanceStats
 import com.papertrading.domain.Position
 import com.papertrading.domain.Quote
@@ -24,6 +25,8 @@ import com.papertrading.domain.TraderProfile
 import com.papertrading.domain.WeekOutcome
 import com.papertrading.domain.WeeklyScore
 import com.papertrading.domain.WeeklyScoring
+import com.papertrading.data.feed.AiLeague
+import com.papertrading.data.feed.Rival
 import com.papertrading.util.nowMillis
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -94,6 +97,11 @@ data class FeedItem(
     val tier: Tier,
     val rating: Int,
     val isCurrentUser: Boolean,
+    /**
+     * When it appeared in the feed. The app runs on a ~15-minute delay (prices and AI trades alike),
+     * so ages and the "fresh" highlight are measured from here, not from the trade's own time.
+     */
+    val shownAt: Long = trade.timestamp,
 ) {
     val id: String get() = trade.id
 }
@@ -109,48 +117,44 @@ data class FeedItem(
  * - The live trade feed, and publishing your cards to the online league.
  */
 class LeaderboardRepository(
-    private val rivalEngine: RivalTradingEngine,
+    /** The AI league from the feed: real trades at real prices, revealed over each window. */
+    private val ai: AiLeague,
     private val trading: TradingRepository,
     private val market: MarketDataSource,
     private val online: OnlineLeague,
     private val scope: CoroutineScope,
     private val clock: () -> Long = ::nowMillis,
-    /** All AI, every league (the player's league is traded live by [rivalEngine]). */
-    private val allAi: List<Rival> = CompetitorGenerator.generate(now = clock()),
 ) {
     private val week = MutableStateFlow(LeagueCalendar.weekOf(clock()))
 
-    /** Static AI (not trading live) scored once – their history only changes on regeneration. */
-    private val staticAiEntries: Map<String, LeaderboardEntry> by lazy {
-        val now = clock()
-        allAi.associate { it.account.profile.id to score(it.account, emptyMap(), it.league, LeagueCalendar.weekOf(now), now, isCurrentUser = false) }
-    }
-
-    private val myLeague: StateFlow<Tier> = trading.account
+    /** The player's current league (the AI league refreshes it every minute). */
+    val myLeague: StateFlow<Tier> = trading.account
         .map { it?.league ?: Tier.BRONZE }
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, Tier.BRONZE)
 
+    private val aiRivals = ai.rivals.sample(LIVE_REFRESH_MILLIS).onStart { emit(ai.rivals.value) }
+
     /** Everyone, ranked by career rating. */
     val entries: StateFlow<List<LeaderboardEntry>> = combine(
         trading.account,
-        rivalEngine.rivals.sample(LIVE_REFRESH_MILLIS).onStart { emit(rivalEngine.rivals.value) },
+        aiRivals,
         market.quotes.sample(LIVE_REFRESH_MILLIS).onStart { emit(market.quotes.value) },
         online.allTimePlayers,
         trading.retiredAiIds,
-    ) { account, rivals, quotes, players, retired -> rankAllTime(account, rivals, quotes, players, retired) }
+    ) { account, rivals, quotes, players, retired -> rankAllTime(account, rivals.values.flatten(), quotes, players, retired) }
         .flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /** Your league's group this week, ranked by weekly score. */
     val myGroup: StateFlow<LeagueGroup?> = combine(
         trading.account,
-        rivalEngine.rivals.sample(LIVE_REFRESH_MILLIS).onStart { emit(rivalEngine.rivals.value) },
+        aiRivals,
         market.quotes.sample(LIVE_REFRESH_MILLIS).onStart { emit(market.quotes.value) },
         online.leaguePlayers,
         week,
     ) { account, rivals, quotes, players, currentWeek ->
-        account?.let { buildGroup(it, rivals, quotes, players, currentWeek, it.league) }
+        account?.let { buildGroup(it, rivals[it.league].orEmpty(), quotes, players, currentWeek, it.league) }
     }
         .flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.Eagerly, null)
@@ -161,17 +165,11 @@ class LeaderboardRepository(
     val feed: StateFlow<List<FeedItem>> = _feed.asStateFlow()
 
     init {
-        // The AI of the player's league trade live; swap them when the league changes.
-        scope.launch {
-            myLeague.collect { league ->
-                rivalEngine.replaceRivals(allAi.filter { it.league == league && it.account.profile.id !in trading.retiredAiIds.value })
-                _feed.value = emptyList()
-            }
-        }
-        // Keep retired AI out of the engine and the feed.
+        // A new league means a new feed.
+        scope.launch { myLeague.collect { _feed.value = emptyList() } }
+        // Keep retired AI out of the feed.
         scope.launch {
             trading.retiredAiIds.collect { retired ->
-                rivalEngine.retire(retired)
                 _feed.update { feed -> feed.filterNot { it.profile.id in retired } }
             }
         }
@@ -192,12 +190,13 @@ class LeaderboardRepository(
             }
         }
         scope.launch {
-            merge(rivalEngine.events, trading.tradeEvents).collect { event ->
+            merge(ai.events, trading.tradeEvents).collect { event ->
+                // Only trades by members of the player's own group reach their feed.
                 val group = myGroup.value
                 val entry = group?.members?.firstOrNull { it.profile.id == event.traderId }
-                    ?: entries.value.firstOrNull { it.profile.id == event.traderId }
+                    ?: entries.value.firstOrNull { it.profile.id == event.traderId && it.isCurrentUser }
                     ?: return@collect
-                val item = FeedItem(event.trade, entry.profile, entry.rank, entry.league, entry.score.rating, entry.isCurrentUser)
+                val item = FeedItem(event.trade, entry.profile, entry.rank, entry.league, entry.score.rating, entry.isCurrentUser, event.shownAt)
                 _feed.update { (listOf(item) + it).take(MAX_FEED_ITEMS) }
             }
         }
@@ -208,7 +207,7 @@ class LeaderboardRepository(
                     ?: online.leaguePlayers.value[uid]?.let { toEntry(uid, it) }
                     ?: return@collect
                 val item = FeedItem(remote.toTrade(), entry.profile, entry.rank, entry.league, entry.score.rating, isCurrentUser = false)
-                _feed.update { feed -> (listOf(item) + feed).sortedByDescending { it.trade.timestamp }.take(MAX_FEED_ITEMS) }
+                _feed.update { feed -> (listOf(item) + feed).sortedByDescending { it.shownAt }.take(MAX_FEED_ITEMS) }
             }
         }
         startPublishing()
@@ -223,8 +222,8 @@ class LeaderboardRepository(
                 myGroup.value?.let { emit(it) }
             } else {
                 val players = online.fetchLeague(currentWeek, league.name)
-                val ai = allAi.filter { it.league == league }
-                emit(buildGroup(null, ai, market.quotes.value, players, currentWeek, league))
+                val rivals = ai.rivals.value[league] ?: ai.leagueAt(league, clock())
+                emit(buildGroup(null, rivals, market.quotes.value, players, currentWeek, league))
             }
             delay(BROWSE_REFRESH_MILLIS)
         }
@@ -251,10 +250,11 @@ class LeaderboardRepository(
         var settleWeek = account.leagueWeek
         // The week the player was active in: final standings at the close.
         val weekEnd = LeagueCalendar.end(settleWeek)
-        val ai = CompetitorGenerator.generateLeague(league, now = weekEnd)
+        // The AI as they stood at the close: every published trade up to then.
+        val rivals = ai.leagueAt(league, cutoff = weekEnd)
             .filter { it.account.profile.id !in trading.retiredAiIds.value }
         val humans = online.fetchLeague(settleWeek, league.name)
-        val final = buildGroup(account, ai, market.quotes.value, humans, settleWeek, league, now = weekEnd)
+        val final = buildGroup(account, rivals, market.quotes.value, humans, settleWeek, league, now = weekEnd)
         final.me?.let { me ->
             val outcome = LeagueRules.outcome(me.rank, final.size, league, me.weekly.eligible)
             results += LeagueResult(settleWeek, league, me.rank, final.size, me.weekly.points, outcome, me.weekly.weeklyReturn)
@@ -273,8 +273,12 @@ class LeaderboardRepository(
     }
 
     /**
-     * Builds a weekly group: [account] (if any), real players in the league (up to the group size,
-     * split by join order when the league is big) and AI filling the remaining seats.
+     * Builds a weekly group the same way on every device (docs/FEED.md, "Seats"):
+     * 1. Real players in the league-week, including [account], ordered by join time then uid, are
+     *    split into groups of [LeagueRules.GROUP_SIZE]. You're in the group containing your seat
+     *    (browsing shows the last group).
+     * 2. Only the last group can have empty seats, and AI fill them in the league's published order.
+     *    So real players always take seats from AI, one by one, as they join.
      */
     private fun buildGroup(
         account: Account?,
@@ -287,24 +291,31 @@ class LeaderboardRepository(
     ): LeagueGroup {
         val prices = quotes.mapValues { it.value.price }
         val me = account?.let { score(it, prices, league, currentWeek, now, isCurrentUser = true) }
-        val humans = players
+        val others = players
             .filter { (_, p) -> p.week == currentWeek && p.tier == league.name }
-            .entries.sortedBy { it.value.joinedAt }
-            .map { (uid, p) -> toEntry(uid, p) }
-        // Large leagues split into groups by join order; you're in the group containing your seat.
-        val seats = LeagueRules.GROUP_SIZE - (if (me != null) 1 else 0)
-        val myGroupHumans = if (humans.size <= seats) humans else humans.chunked(seats).last()
-        val aiSeats = (seats - myGroupHumans.size).coerceAtLeast(0)
+            .mapValues { (uid, p) -> toEntry(uid, p) to p.joinedAt }
+        val myId = if (me != null) online.uid ?: ME else null
+        val seating = LeagueSeating.groupFor(
+            others.map { (uid, v) -> LeagueSeating.Seat(v.second, uid) } +
+                listOfNotNull(myId?.let { LeagueSeating.Seat(joinedAt(account!!), it) }),
+            me = myId,
+        )
+        val mine = seating.players.mapNotNull { seat -> if (seat.id == myId) me else others[seat.id]?.first }
+        val aiSeats = seating.aiSeats
         val retired = trading.retiredAiIds.value
         val ai = rivals
             .filter { it.league == league && it.account.profile.id !in retired }
             .take(aiSeats)
             .map { score(it.account, prices, league, currentWeek, now, isCurrentUser = false) }
-        val members = listOfNotNull(me) + myGroupHumans + ai
+        val members = mine + ai
         val ranked = LeagueStandings.rank(members.map { GroupMember(it, it.weekly) })
             .map { (rank, member) -> member.item.copy(rank = rank) }
         return LeagueGroup(league, currentWeek, ranked)
     }
+
+    /** When the player took their seat in this week's league (published as `joinedAt`, so every device agrees). */
+    private fun joinedAt(account: Account): Long =
+        account.leagueHistory.lastOrNull()?.let { LeagueCalendar.end(it.week) } ?: account.profile.createdAt
 
     private fun rankAllTime(
         account: Account?,
@@ -316,8 +327,9 @@ class LeaderboardRepository(
         val prices = quotes.mapValues { it.value.price }
         val now = clock()
         val currentWeek = LeagueCalendar.weekOf(now)
-        val live = rivals.associate { it.account.profile.id to score(it.account, prices, it.league, currentWeek, now, isCurrentUser = false) }
-        val ai = staticAiEntries.mapValues { (id, entry) -> live[id] ?: entry }.filterKeys { it !in retired }.values
+        val ai = rivals
+            .filter { it.account.profile.id !in retired }
+            .map { score(it.account, prices, it.league, currentWeek, now, isCurrentUser = false) }
         val all = ai + players.map { (uid, p) -> toEntry(uid, p) } +
             listOfNotNull(account?.let { score(it, prices, it.league, currentWeek, now, isCurrentUser = true) })
         return all
@@ -391,8 +403,7 @@ class LeaderboardRepository(
 
     private fun toCard(account: Account, me: LeaderboardEntry): RemotePlayer {
         val s = me.score
-        val joinedAt = account.leagueHistory.lastOrNull()?.let { LeagueCalendar.end(it.week) }
-            ?: account.profile.createdAt
+        val joinedAt = joinedAt(account)
         return RemotePlayer(
             displayName = account.profile.displayName,
             handle = account.profile.handle,
@@ -464,6 +475,8 @@ class LeaderboardRepository(
         private const val MAX_FEED_ITEMS = 200
         /** Missed weeks settled at most (beyond this, the player simply resumes). */
         private const val MAX_SETTLED_WEEKS = 8
+        /** This device's seat id before it has a Firebase uid (offline league). */
+        private const val ME = "me"
     }
 }
 

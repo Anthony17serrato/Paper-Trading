@@ -1,6 +1,6 @@
 package com.papertrading
 
-import com.papertrading.data.CompetitorGenerator
+import com.papertrading.domain.LeagueSeating
 import com.papertrading.domain.Account
 import com.papertrading.domain.Avatar
 import com.papertrading.domain.GroupMember
@@ -89,52 +89,34 @@ class LeaguesTest {
     }
 
     @Test
-    fun aiFillEveryLeagueAndAreStrongerHigherUp() {
-        val now = 1_796_000_000_000L
-        val ai = CompetitorGenerator.generate(now)
-        Tier.entries.forEach { league -> assertEquals(CompetitorGenerator.AI_PER_LEAGUE, ai.count { it.league == league }) }
-        val avgSkill = { league: Tier -> ai.filter { it.league == league }.map { it.skill }.average() }
-        assertTrue(avgSkill(Tier.LEGEND) > avgSkill(Tier.BRONZE) + 0.4)
-        assertTrue(ai.all { it.account.profile.isAi })
+    fun realPlayersTakeSeatsAndAiOnlyFillTheLastGroup() {
+        val players = (1..3).map { LeagueSeating.Seat(joinedAt = it.toLong(), id = "u$it") }
+        val small = LeagueSeating.groupFor(players, me = "u2")
+        assertEquals(3, small.players.size)
+        assertEquals(LeagueRules.GROUP_SIZE - 3, small.aiSeats)
+        // A fourth player joins: one fewer AI seat.
+        val joined = LeagueSeating.groupFor(players + LeagueSeating.Seat(10, "u4"), me = "u2")
+        assertEquals(LeagueRules.GROUP_SIZE - 4, joined.aiSeats)
     }
 
     @Test
-    fun aiHistoryIsTheSameOnEveryDevice() {
-        // Generating later only adds trades; earlier ones are identical (absolute time slots).
-        val earlier = CompetitorGenerator.generateLeague(Tier.GOLD, now = 1_796_000_000_000L)
-        val later = CompetitorGenerator.generateLeague(Tier.GOLD, now = 1_796_400_000_000L)
-        earlier.zip(later).forEach { (a, b) ->
-            assertEquals(a.account.trades, b.account.trades.take(a.account.trades.size))
-            assertTrue(b.account.trades.size >= a.account.trades.size)
-        }
-        // Most AI are active within a typical week.
-        val week = LeagueCalendar.weekOf(1_796_400_000_000L)
-        val activeThisWeek = later.count { rival ->
-            rival.account.trades.count { it.side == TradeSide.SELL && LeagueCalendar.weekOf(it.timestamp) == week } >= LeagueRules.MIN_WEEKLY_TRADES
-        }
-        assertTrue(activeThisWeek > later.size / 3, "active=$activeThisWeek")
+    fun bigLeaguesSplitTheSameWayOnEveryDevice() {
+        val players = (1..45).map { LeagueSeating.Seat(joinedAt = (it / 2).toLong(), id = "u" + it.toString().padStart(2, '0')) }
+        val fromEarly = LeagueSeating.groupFor(players.shuffled(kotlin.random.Random(1)), me = "u03")
+        val fromLate = LeagueSeating.groupFor(players.shuffled(kotlin.random.Random(2)), me = "u44")
+        // The first group is full of real players, no AI.
+        assertEquals(LeagueRules.GROUP_SIZE, fromEarly.players.size)
+        assertEquals(0, fromEarly.aiSeats)
+        // The last group gets the rest, topped up with AI.
+        assertEquals(15, fromLate.players.size)
+        assertEquals(LeagueRules.GROUP_SIZE - 15, fromLate.aiSeats)
+        // Every device agrees on who is where, whatever order it saw players in.
+        assertEquals(fromEarly, LeagueSeating.groupFor(players, me = "u03"))
+        assertTrue(fromEarly.players.none { it in fromLate.players })
     }
 
     @Test
-    fun unseenResultIsTheLatestWeekNotYetShown() {
-        val base = Account(TraderProfile("u", "Test", "test", Avatar("🦊", 0, 0f), createdAt = 0), 10_000.0, 10_000.0)
-        assertNull(base.unseenResult, "no history, nothing to show")
-        val w1 = LeagueResult(10, Tier.BRONZE, 2, 30, 700, WeekOutcome.PROMOTED, 0.04)
-        val w2 = LeagueResult(11, Tier.SILVER, 15, 30, 400, WeekOutcome.STAYED)
-        val account = base.copy(leagueHistory = listOf(w1, w2))
-        assertEquals(w2, account.unseenResult, "the newest settled week is shown")
-        assertNull(account.copy(lastSeenResultWeek = 11).unseenResult, "dismissed results stay dismissed")
-        assertEquals(w2, account.copy(lastSeenResultWeek = 10).unseenResult)
-    }
-
-    @Test
-    fun weeklyResultCopyMatchesTheOutcome() {
-        val promoted = LeagueResult(1, Tier.SILVER, 1, 30, 820, WeekOutcome.PROMOTED)
-        assertEquals("Promoted!", WeeklyResultCopy.headline(promoted))
-        assertTrue("Gold League" in WeeklyResultCopy.notificationTitle(promoted))
-        assertTrue("#1 of 30" in WeeklyResultCopy.summary(promoted))
-        val missed = LeagueResult(1, Tier.SILVER, 30, 30, 0, WeekOutcome.STAYED)
-        assertEquals("Week missed", WeeklyResultCopy.headline(missed))
-        assertTrue("weren't scored" in WeeklyResultCopy.summary(missed))
+    fun anEmptyLeagueIsAllAi() {
+        assertEquals(LeagueRules.GROUP_SIZE, LeagueSeating.groupFor(emptyList(), me = null).aiSeats)
     }
 }

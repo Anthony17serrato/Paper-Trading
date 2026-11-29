@@ -1,5 +1,6 @@
 package com.papertrading.ui.leaderboard
 
+import com.papertrading.ui.components.LocalOnline
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -318,7 +319,7 @@ private fun LeagueList(
                             item = item,
                             now = now,
                             onClick = { onSelect(item.profile.id) },
-                            copy = copyState(item, account),
+                            copy = copyState(item, account, LocalOnline.current),
                             onCopy = { onCopy(item) },
                             modifier = Modifier.animateItem(),
                         )

@@ -1,5 +1,8 @@
 package com.papertrading
 
+import com.papertrading.ui.components.OfflineBanner
+import com.papertrading.ui.components.NoConnectionScreen
+import com.papertrading.ui.components.LocalOnline
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -58,25 +61,36 @@ import com.papertrading.ui.theme.PaperTradingTheme
 fun App(graph: AppGraph, debug: PlatformDebug? = null, notifications: PlatformNotifications? = null) {
     val settings by graph.trading.settings.collectAsState()
     val session by graph.trading.session.collectAsState()
+    val online by graph.connectivity.online.collectAsState()
+    val quotes by graph.market.quotes.collectAsState()
 
     PaperTradingTheme(themeMode = settings.themeMode, dynamicColor = settings.dynamicColor) {
-        CompositionLocalProvider(LocalPlatformNotifications provides notifications) {
+        CompositionLocalProvider(LocalPlatformNotifications provides notifications, LocalOnline provides online) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                AnimatedContent(
-                    targetState = session::class,
-                    transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.96f)) togetherWith fadeOut() },
-                    label = "session",
-                ) { kind ->
-                    when (kind) {
-                        SessionState.Loading::class -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            LoadingIndicator()
+                Box(Modifier.fillMaxSize()) {
+                    // The app needs a connection: with nothing loaded yet, explain instead of showing empty screens.
+                    if (!online && quotes.isEmpty()) {
+                        NoConnectionScreen()
+                    } else {
+                        AnimatedContent(
+                            targetState = session::class,
+                            transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.96f)) togetherWith fadeOut() },
+                            label = "session",
+                        ) { kind ->
+                            when (kind) {
+                                SessionState.Loading::class -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    LoadingIndicator()
+                                }
+                                SessionState.Onboarding::class -> OnboardingScreen(
+                                    takenHandles = graph.leaderboard.entries.value.map { it.profile.handle }.toSet(),
+                                    onCreate = graph.trading::createProfile,
+                                )
+                                else -> (session as? SessionState.Active)?.account?.let { MainScaffold(graph, it, debug) }
+                            }
                         }
-                        SessionState.Onboarding::class -> OnboardingScreen(
-                            takenHandles = graph.leaderboard.entries.value.map { it.profile.handle }.toSet(),
-                            onCreate = graph.trading::createProfile,
-                        )
-                        else -> (session as? SessionState.Active)?.account?.let { MainScaffold(graph, it, debug) }
                     }
+                    // With data loaded, keep it visible (marked by the banner) and pause actions until reconnected.
+                    OfflineBanner(visible = !online, modifier = Modifier.align(Alignment.TopCenter))
                 }
             }
         }

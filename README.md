@@ -1,7 +1,7 @@
 # Paper League — ranked paper trading
 
 A Kotlin Multiplatform + Compose Multiplatform app for **Android and iOS** that turns paper trading
-into a game. Everyone starts each run with the same $10,000, trades a live simulated market, and
+into a game. Everyone starts each run with the same $10,000, trades real US stocks (prices ~15 minutes delayed), and
 climbs a league ranked by a **risk/reward score** computed from their trade history. Ranking up
 **unlocks more trading power**. If a run goes badly, start a new one; your career keeps the history.
 
@@ -37,19 +37,19 @@ AI traders pre-seed the league and are always labelled **AI**.
 
 ## Market data
 
-Search covers **every NYSE/Nasdaq/AMEX stock** (≈4,400, bundled in the app, so it works offline).
-Matching ignores punctuation and spacing, so "Take-two", "take two" and "TTWO" all find Take-Two.
+Search covers **every NYSE/Nasdaq/AMEX stock** (≈4,400, bundled in the app). Matching ignores
+punctuation and spacing, so "Take-two", "take two" and "TTWO" all find Take-Two.
 
-- **Default (no setup):** free prices delayed ~15 minutes from Stooq for every stock on screen, with
-  a month of daily closes for charts. If Stooq can't provide a price (offline, rate-limited), that
-  stock falls back to simulated prices from its reference price. The Trade tab labels which mode
-  is active.
-- **Real-time (optional):** add a free [Alpaca](https://alpaca.markets) API key pair in **Profile → Live
-  market data**. The app streams real-time IEX prices for ~50 popular stocks and ETFs, loads the
-  latest session (1D chart) and two months of daily closes (1M chart and measured
-  volatility). You can also add any listed US stock through search. Keys
-  are stored only on the device. For a public release, proxy the calls through a backend instead of
-  shipping user keys.
+- **Real prices, free, for everyone:** every 15 minutes in market hours a GitHub Actions job in this
+  repo fetches prices and chart bars for all of those stocks from Alpaca (15-minute-delayed
+  full-market data), plus the AI league. It publishes them as static JSON on GitHub Pages
+  ([docs/FEED.md](docs/FEED.md), [tools/feed](tools/feed)). The app only reads those files: a few
+  dozen Alpaca calls per run cover every player, and the Alpaca key lives only in Actions secrets.
+- **Charts:** today in 15-minute steps (1D) and a month of daily closes (1M).
+- **AI traders trade real prices:** every AI trade happened at a real minute's price. A window's
+  trades trickle into the Live feed over the next 15 minutes, in step with the delayed prices.
+- **Connection required:** there are no simulated or offline fallbacks. Without a connection the app
+  shows a banner and pauses trading, copying and joining.
 - Regenerate the bundled directory with `python3 tools/generate_symbol_directory.py` (source:
   [US-Stock-Symbols](https://github.com/rreichel3/US-Stock-Symbols), from nasdaq.com listings).
 
@@ -206,5 +206,5 @@ Gradle 9.7.1 · compile SDK 37 · target SDK 36 · min SDK 26 · iOS 16+.
 ## Status and roadmap
 
 See [docs/PRODUCT.md](docs/PRODUCT.md#status) for what's verified (Android build, tests, Firebase
-emulator end-to-end), what still needs a device or config (iOS build, Alpaca keys, Firebase
+emulator end-to-end), what still needs a device or config (iOS build, Firebase
 project), and the next steps.

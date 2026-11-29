@@ -1,16 +1,14 @@
 package com.papertrading
 
-import com.papertrading.data.CompetitorGenerator
+import kotlinx.coroutines.flow.combine
+import io.ktor.client.plugins.HttpTimeout
+import com.papertrading.data.feed.FeedMarketData
+import com.papertrading.data.feed.FeedClient
+import com.papertrading.data.feed.AiLeague
+import com.papertrading.data.Connectivity
 import com.papertrading.data.LeaderboardRepository
-import com.papertrading.data.MarketDataSource
-import com.papertrading.data.MarketSimulator
-import com.papertrading.data.RivalTradingEngine
 import com.papertrading.data.StateStore
-import com.papertrading.data.StockCatalog
 import com.papertrading.data.TradingRepository
-import com.papertrading.data.market.DelayedMarketData
-import com.papertrading.data.market.MarketDataHub
-import com.papertrading.data.market.StooqApi
 import io.ktor.client.HttpClient
 import com.papertrading.data.remote.FirebaseConfig
 import com.papertrading.data.remote.OnlineLeague
@@ -27,26 +25,34 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Process-wide dependency graph. Lives as long as the process so the simulated market keeps ticking
- * across configuration changes on Android.
+ * Process-wide dependency graph. Lives as long as the process so the market and league keep
+ * refreshing across configuration changes on Android.
+ *
+ * The app needs a connection: prices, charts and AI come only from the shared feed
+ * ([AppConfig.FEED_BASE_URL]), and [connectivity] tells the UI when it can't be reached.
  */
-class AppGraph private constructor(storageDirectory: String) {
+class AppGraph private constructor(storageDirectory: String, feedHttp: HttpClient) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private val simulator = MarketSimulator(StockCatalog.stocks, seed = 2026L)
-    val trading = TradingRepository(StateStore(storageDirectory), { market }, scope)
+    /** Whether the app can reach the internet (judged by its own requests). */
+    val connectivity = Connectivity()
+    private val feed = FeedClient(AppConfig.FEED_BASE_URL, feedHttp, connectivity, ::nowMillis)
 
-    /** Real-time Alpaca data when keys are set in Profile; otherwise free delayed prices (simulated fallback). */
-    val market: MarketDataSource = MarketDataHub(
-        offline = DelayedMarketData(simulator, StooqApi(HttpClient()), scope),
-        settings = trading.settings,
-        scope = scope,
+    val trading: TradingRepository = TradingRepository(StateStore(storageDirectory), { market }, scope)
+
+    /** Real prices, ~15 minutes delayed, from the shared feed. */
+    val market: FeedMarketData = FeedMarketData(
+        feed = feed,
+        interest = combine(trading.settings, trading.account) { settings, account ->
+            settings.watchlist.map { it.symbol }.toSet() + account?.positions?.map { it.symbol }.orEmpty()
+        },
         onWatch = { watched ->
             trading.updateSettings { s -> if (s.watchlist.any { it.symbol == watched.symbol }) s else s.copy(watchlist = s.watchlist + watched) }
         },
     )
-    // Trades the AI of the player's current league live (the leaderboard swaps them on league changes).
-    private val rivals = RivalTradingEngine(emptyList(), market, seed = nowMillis())
+
+    /** The AI league from the feed: real trades at real prices. */
+    private val ai = AiLeague(feed, ::nowMillis)
 
     /** Shared cross-device league on Firebase; disabled when this build has no Firebase config. */
     val online = OnlineLeague(
@@ -59,7 +65,7 @@ class AppGraph private constructor(storageDirectory: String) {
         storedSession = { trading.firebaseSession },
         onSession = trading::saveFirebaseSession,
     )
-    val leaderboard = LeaderboardRepository(rivals, trading, market, online, scope)
+    val leaderboard = LeaderboardRepository(ai, trading, market, online, scope)
 
     /**
      * For the Friday-close notification: waits (up to [timeoutMillis]) until the leaderboard has
@@ -79,7 +85,7 @@ class AppGraph private constructor(storageDirectory: String) {
     private fun start() {
         market.start(scope)
         trading.start()
-        rivals.start(scope)
+        ai.start(scope, leaderboard.myLeague)
         // Connect once saved state (including the stored Firebase identity) has loaded.
         scope.launch {
             trading.awaitLoaded()
@@ -90,9 +96,14 @@ class AppGraph private constructor(storageDirectory: String) {
     companion object {
         private var instance: AppGraph? = null
 
-        /** Returns the singleton graph, creating it on first use with the platform's storage directory. */
-        fun get(storageDirectory: String): AppGraph =
-            instance ?: AppGraph(storageDirectory).also {
+        private fun defaultFeedHttp() = HttpClient { install(HttpTimeout) { requestTimeoutMillis = 20_000 } }
+
+        /**
+         * Returns the singleton graph, creating it on first use with the platform's storage directory.
+         * Tests pass [feedHttp] to serve a fake feed.
+         */
+        fun get(storageDirectory: String, feedHttp: HttpClient? = null): AppGraph =
+            instance ?: AppGraph(storageDirectory, feedHttp ?: defaultFeedHttp()).also {
                 instance = it
                 it.start()
             }

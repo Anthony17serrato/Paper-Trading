@@ -223,3 +223,19 @@ The owner asked for real data and maximum free-ness, with no on-device fallbacks
   allow ~200 calls/min in total); a Cloudflare Worker proxy (another vendor); Firebase Blaze with
   Cloud Functions (needs a card on file). A Mac mini server can later run the same script on time.
 
+### 23. The app runs on the feed alone: no fallbacks, real multiplayer
+The owner asked for no on-device AI and no fallbacks (the app requires a connection), AI replaced
+by real players as they arrive, and AI trades trickling into the feed.
+- **Removed:** the market simulator, Stooq overlay, Alpaca client and in-app Alpaca keys (one price
+  source for everyone), the on-device AI generator and rival engine.
+- **Prices:** `FeedMarketData` reads the feed every minute. Charts are 1D (15-minute closes) and 1M.
+- **AI:** `AiLeague` replays each AI's published, real-price trades through `TradingEngine` and
+  scores them like players. Trades are revealed over the window after they happened. Feed items
+  are dated when they appear, so the Live feed reads like a live feed on the app's ~15-minute delay.
+- **Seats (`LeagueSeating`):** real players in a league-week, ordered by join time then uid, fill
+  groups of 30. Only the last group has empty seats, which AI fill in the league's published order.
+  Every device computes the same groups, and a joining player takes the next seat from an AI.
+- **Offline:** `Connectivity` tracks reachability from the app's own requests. Offline, a banner shows
+  over the last data and trading, copying and joining are paused. With nothing loaded, a full-screen
+  message explains why. Retries run every 15 seconds.
+

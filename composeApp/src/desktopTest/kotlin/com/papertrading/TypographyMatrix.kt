@@ -93,7 +93,7 @@ class TypographyMatrix {
         if (!enabled) return
         out.mkdirs()
         val state = File(out, "state").apply { deleteRecursively(); mkdirs() }
-        val graph = AppGraph.get(state.absolutePath)
+        val graph = AppGraph.get(state.absolutePath, FakeFeed.client())
         Thread.sleep(500)
         graph.trading.createProfile("Alexandria Montgomery-Smith", "alexandria", Avatar("🦊", 0, 150f), "Momentum with discipline", RiskAppetite.BALANCED)
         Thread.sleep(300)

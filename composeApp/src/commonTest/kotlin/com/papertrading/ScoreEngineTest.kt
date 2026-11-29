@@ -1,6 +1,5 @@
 package com.papertrading
 
-import com.papertrading.data.CompetitorGenerator
 import com.papertrading.domain.RiskProfile
 import com.papertrading.domain.ScoreEngine
 import com.papertrading.domain.Trade
@@ -68,7 +67,7 @@ class ScoreEngineTest {
 
     @Test
     fun ratingsStayInRange() {
-        CompetitorGenerator.generate(now = 1_800_000_000_000L).map { it.account }.forEach { account ->
+        population().forEach { account ->
             val score = ScoreEngine.score(account.trades, account.equityHistory.map { it.equity }, account.startingBalance)
             assertTrue(score.rating in 0..1000)
             assertTrue(score.reward in 0..100 && score.risk in 0..100 && score.consistency in 0..100)
@@ -77,11 +76,36 @@ class ScoreEngineTest {
 
     @Test
     fun aiPopulationSpansRatingsAndRiskProfiles() {
-        val scores = CompetitorGenerator.generate(now = 1_800_000_000_000L).map { it.account }.map { account ->
+        val scores = population().map { account ->
             ScoreEngine.score(account.trades, account.equityHistory.map { it.equity }, account.startingBalance)
         }
         val ratings = scores.map { it.rating }
         assertTrue(ratings.max() - ratings.min() > 300, "ratings=${ratings.sorted()}")
         assertTrue(scores.map { it.riskProfile }.toSet().size >= 3, "profiles=${scores.map { it.riskProfile }}")
+    }
+
+    /** A varied population of traders (careful to reckless, skilled to unlucky) built from random round trips. */
+    private fun population(): List<com.papertrading.domain.Account> = (0 until 120).map { seed ->
+        val rnd = kotlin.random.Random(seed)
+        val risk = rnd.nextDouble()
+        val edge = rnd.nextDouble(-0.01, 0.015)
+        var cash = 10_000.0
+        val trades = ArrayList<com.papertrading.domain.Trade>()
+        val curve = ArrayList<com.papertrading.domain.EquityPoint>()
+        repeat(5 + rnd.nextInt(40)) { i ->
+            val price = 50.0 + rnd.nextDouble() * 200
+            val qty = maxOf(1, (cash * (0.05 + risk * 0.6) / price).toInt())
+            val exit = price * (1 + edge + rnd.nextDouble(-1.0, 1.0) * (0.01 + risk * 0.08))
+            val t = i * 3_600_000L
+            trades += com.papertrading.domain.Trade("b$i", "AAA", com.papertrading.domain.TradeSide.BUY, qty, price, t, portfolioValue = cash)
+            trades += com.papertrading.domain.Trade("s$i", "AAA", com.papertrading.domain.TradeSide.SELL, qty, exit, t + 1_800_000,
+                realizedPnl = (exit - price) * qty, costBasis = price * qty, portfolioValue = cash)
+            cash += (exit - price) * qty
+            curve += com.papertrading.domain.EquityPoint(t + 1_800_000, cash)
+        }
+        com.papertrading.domain.Account(
+            profile = com.papertrading.domain.TraderProfile("p$seed", "P$seed", "p$seed", com.papertrading.domain.Avatar("🦊", 0, 0f), createdAt = 0),
+            startingBalance = 10_000.0, cash = cash, trades = trades, equityHistory = curve,
+        )
     }
 }

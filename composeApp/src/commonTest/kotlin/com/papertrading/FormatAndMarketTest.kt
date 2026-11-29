@@ -1,6 +1,5 @@
 package com.papertrading
 
-import com.papertrading.data.MarketSimulator
 import com.papertrading.data.StockCatalog
 import com.papertrading.util.formatCompactMoney
 import com.papertrading.util.formatDecimal
@@ -39,27 +38,5 @@ class FormatAndMarketTest {
         assertEquals("just now", formatRelativeTime(0, 10_000))
         assertEquals("5m ago", formatRelativeTime(0, 5 * 60_000))
         assertEquals("2d ago", formatRelativeTime(0, 2 * 86_400_000L))
-    }
-
-    @Test
-    fun simulatorSeedsFullHistoryAndTicks() {
-        val sim = MarketSimulator(StockCatalog.stocks, seed = 1)
-        val before = sim.quotes.value
-        assertEquals(StockCatalog.stocks.size, before.size)
-        before.values.forEach {
-            assertEquals(MarketSimulator.HISTORY_SIZE, it.history.size)
-            assertTrue(it.price > 0)
-        }
-        sim.tick()
-        val after = sim.quotes.value
-        after.values.forEach { assertEquals(MarketSimulator.HISTORY_SIZE, it.history.size) }
-        assertTrue(after.any { (symbol, quote) -> quote.price != before.getValue(symbol).price })
-    }
-
-    @Test
-    fun simulatorIsDeterministicForSameSeed() {
-        val a = MarketSimulator(StockCatalog.stocks, seed = 42).quotes.value
-        val b = MarketSimulator(StockCatalog.stocks, seed = 42).quotes.value
-        assertEquals(a.mapValues { it.value.price }, b.mapValues { it.value.price })
     }
 }

@@ -9,7 +9,8 @@ backend or the navigation.
 
 **Paper League**: a ranked paper-trading game for Android and iOS (Kotlin Multiplatform + Compose
 Multiplatform, Material 3 Expressive). Everyone starts each run with $10,000, trades real US stocks
-(live via Alpaca, or simulated offline), and climbs a league ranked by a risk-adjusted score.
+(real prices, ~15 minutes delayed, from a free feed this repo publishes), and climbs a league ranked by a
+risk-adjusted score. The app needs a connection: there are no simulated or offline fallbacks.
 Weekly Duolingo-style leagues (Bronze → Legend; top 5 up, bottom 5 down every Friday after the
 close) set your rank and unlock trading power; an all-time board ranks career ratings. AI traders
 fill the league seats. A shared online league runs on
@@ -55,16 +56,17 @@ doesn't see new environment variables, so the test silently skips.
 composeApp/                 KMP library: all shared code and UI (android / iosArm64 / iosSimulatorArm64 / jvm "desktop")
   src/commonMain/kotlin/com/papertrading/
     domain/                 Pure Kotlin, no Compose, no I/O: Models, TradingEngine, ScoreEngine, Progression
-    data/                   Repositories and sources: TradingRepository, LeaderboardRepository, RivalTradingEngine,
-                            CompetitorGenerator, LeaguePolicy, MarketSimulator, StockCatalog, StateStore
-      market/               Alpaca client, AlpacaMarketData, MarketDataHub (live ↔ simulator), SymbolSearch
+    data/                   Repositories and sources: TradingRepository, LeaderboardRepository, LeaguePolicy,
+                            Connectivity, StockCatalog, StateStore
+      feed/                 FeedClient, FeedMarketData (prices + charts), AiLeague (AI from the feed, trickle-in)
+      market/               Bundled symbol directory and SymbolSearch
       remote/               Firebase Auth + Realtime Database over REST/SSE, OnlineLeague
     ui/                     Compose: theme/, components/, home/, markets/ (Trade tab), leaderboard/ (League tab),
                             live/ (feed rows), game/ (perks, dialogs, WeeklyResultScreen), profile/, onboarding/
     App.kt                  Session gate + 3-tab NavigationSuiteScaffold shell
     AppGraph.kt             Process-wide manual DI graph
-  src/commonTest/           Unit tests (domain, data, Alpaca against a mock engine, JSON stream patching)
-  src/desktopTest/          Emulator end-to-end test, screenshot harness
+  src/commonTest/           Unit tests (domain, data, the feed against a mock engine, JSON stream patching)
+  src/desktopTest/          Emulator end-to-end test, screenshot + typography harnesses (FakeFeed serves a fake feed)
 androidApp/                 Thin Android application module (MainActivity, weekly-result WorkManager notifier, manifest, resources)
 iosApp/                     Xcode project (SwiftUI host for the shared Compose UI)
 firebase/                   Realtime Database security rules (deploy with `firebase deploy --only database`)
@@ -81,8 +83,11 @@ Build-time values are read from Gradle properties, environment variables or `loc
 | `FIREBASE_API_KEY`, `FIREBASE_DATABASE_URL` | Online league. Missing = offline league on the device. |
 | `FIREBASE_EMULATOR_HOST` | Dev only: point the app at local emulators (`127.0.0.1`, or `10.0.2.2` from an Android emulator). |
 
-Alpaca market-data keys are entered by the user at runtime (Profile → Live market data) and stored
-in the app's local state, not in the build.
+| `FEED_BASE_URL` | Where prices, charts and the AI league are published. Defaults to this repo's GitHub Pages. |
+
+Prices come from the feed job (`tools/feed`, `.github/workflows/feed.yml`): it calls Alpaca with a
+key held only in the repo's Actions secrets. The app never holds a market-data key. See
+[docs/FEED.md](docs/FEED.md).
 
 ## Conventions
 
@@ -137,8 +142,11 @@ result, and (Android) post a sample Friday notification. Release builds get none
 - **Maven Central returns HTTP 429** under load in CI-like environments. Retry the build.
 - **Persisted JSON evolves:** new fields need defaults; the store uses `ignoreUnknownKeys`. Runs
   started on old builds may hold symbols that no longer exist (valued at cost); "New run" fixes it.
-- **Kotlin `String.hashCode`** seeds the simulator's per-symbol history. It is deterministic, but
-  don't rely on cross-platform identical prices.
+- **No offline mode:** the app shows a banner and pauses trading when it can't reach the feed, and a
+  full-screen message if nothing has loaded. Tests and screenshots use `FakeFeed` via
+  `AppGraph.get(dir, feedHttp)`.
+- **Feed job changes** need `python3 -m unittest discover tools/feed/tests`. The job runs from
+  `main` on a schedule, so a broken job breaks prices for everyone.
 - **iOS hasn't been built or run yet:** no Mac was available. The Swift host, `MainViewController`
   and Ktor Darwin engine are written but unverified.
 

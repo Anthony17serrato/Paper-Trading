@@ -22,10 +22,13 @@ val generateAppConfig by tasks.registering {
     val apiKey = appConfig("FIREBASE_API_KEY")
     val databaseUrl = appConfig("FIREBASE_DATABASE_URL")
     val emulatorHost = appConfig("FIREBASE_EMULATOR_HOST")
+    // The price + AI league feed (docs/FEED.md), published by .github/workflows/feed.yml.
+    val feedBaseUrl = appConfig("FEED_BASE_URL").ifBlank { "https://anthony17serrato.github.io/Paper-Trading" }
     val outputDir = layout.buildDirectory.dir("generated/appconfig/kotlin")
     inputs.property("apiKey", apiKey)
     inputs.property("databaseUrl", databaseUrl)
     inputs.property("emulatorHost", emulatorHost)
+    inputs.property("feedBaseUrl", feedBaseUrl)
     outputs.dir(outputDir)
     doLast {
         val file = outputDir.get().file("com/papertrading/AppConfig.kt").asFile
@@ -34,12 +37,14 @@ val generateAppConfig by tasks.registering {
             """
             |package com.papertrading
             |
-            |/** Generated from FIREBASE_* build properties. Do not edit. */
+            |/** Generated from build properties (FIREBASE_*, FEED_BASE_URL). Do not edit. */
             |object AppConfig {
             |    const val FIREBASE_API_KEY = "$apiKey"
             |    const val FIREBASE_DATABASE_URL = "$databaseUrl"
             |    /** Local Firebase emulator host for development builds; empty in release builds. */
             |    const val FIREBASE_EMULATOR_HOST = "$emulatorHost"
+            |    /** Where prices, charts and the AI league are published. */
+            |    const val FEED_BASE_URL = "$feedBaseUrl"
             |}
             |""".trimMargin(),
         )
