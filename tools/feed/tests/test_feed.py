@@ -43,6 +43,10 @@ class FakeAlpaca:
 
     def bars(self, symbols, timeframe, start, end, feed):
         self.calls.append(("bars", timeframe))
+        if feed == "delayed_sip":  # Like Alpaca: the bars endpoint has no "delayed_sip".
+            raise AlpacaError(400, '{"message":"invalid feed: delayed_sip"}')
+        if feed == "sip" and not self.allow_delayed:
+            raise AlpacaError(403, "subscription does not permit querying recent SIP data")
         step = {"1Min": MINUTE, "15Min": 15 * MINUTE, "1Day": 24 * 3_600_000}[timeframe]
         s, e = iso_ms(start), iso_ms(end)
         first = -(-s // step) * step
@@ -125,6 +129,11 @@ class FeedTest(unittest.TestCase):
         client = FakeAlpaca(allow_delayed=False)
         meta = feed.run(client, self.out, None, NOW)
         self.assertEqual("iex", meta["feed"])
+
+    def test_bars_use_the_sip_feed_name_when_snapshots_use_delayed_sip(self):
+        client = FakeAlpaca()
+        meta = feed.run(client, self.out, None, NOW)
+        self.assertEqual("delayed_sip", meta["feed"])  # The bars calls didn't raise, so they used "sip".
 
     def test_nothing_to_publish_when_no_time_has_passed(self):
         feed.run(FakeAlpaca(), self.out, None, NOW)

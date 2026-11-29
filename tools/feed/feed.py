@@ -26,6 +26,9 @@ WINDOW = 15 * MINUTE
 DAY = 24 * 3_600_000
 BACKFILL_DAYS = 21  # First run: AI histories start this far back, on real 15-minute bars.
 FEED_DELAY = {"delayed_sip": 16 * MINUTE, "sip": 16 * MINUTE, "iex": MINUTE}
+# The snapshot endpoint takes `delayed_sip`, but the bars endpoint rejects that name: free keys
+# read full-market (SIP) bars as `sip`, as long as the range ends at least 15 minutes ago.
+BARS_FEED = {"delayed_sip": "sip"}
 
 
 def file_name(symbol):
@@ -46,11 +49,13 @@ def load_state(source):
         return None
 
 
-def pick_feed(client, preferred, probe):
-    """The preferred feed if this key may use it (delayed SIP), else IEX (always free)."""
+def pick_feed(client, preferred, probe, now):
+    """The preferred feed if this key may use it for snapshots and bars (delayed SIP), else IEX."""
     for feed in (preferred, "iex"):
         try:
             client.snapshots([probe], feed)
+            end = now - FEED_DELAY[feed]
+            client.bars([probe], "1Day", ms_iso(end - 10 * DAY), ms_iso(end), BARS_FEED.get(feed, feed))
             return feed
         except AlpacaError as error:
             if error.status not in (401, 403, 422):
@@ -77,7 +82,8 @@ def windows(start, end, bars_1m, bars_15m):
 def run(client, out_dir, state, now, preferred_feed="delayed_sip", symbols=None):
     out = Path(out_dir)
     clock = client.clock()
-    feed = pick_feed(client, preferred_feed, "SPY")
+    feed = pick_feed(client, preferred_feed, "SPY", now)
+    bars_feed = BARS_FEED.get(feed, feed)
     window_end = (now - FEED_DELAY[feed]) // MINUTE * MINUTE
 
     first_run = state is None
@@ -91,10 +97,10 @@ def run(client, out_dir, state, now, preferred_feed="delayed_sip", symbols=None)
     # AI league: advance every trader through the new span on real prices.
     span = window_end - window_start
     if span <= 2 * WINDOW:
-        bars = client.bars(ai.UNIVERSE, "1Min", ms_iso(window_start), ms_iso(window_end), feed)
+        bars = client.bars(ai.UNIVERSE, "1Min", ms_iso(window_start), ms_iso(window_end), bars_feed)
         spans = windows(window_start, window_end, bars, None)
     else:
-        bars = client.bars(ai.UNIVERSE, "15Min", ms_iso(window_start), ms_iso(window_end), feed)
+        bars = client.bars(ai.UNIVERSE, "15Min", ms_iso(window_start), ms_iso(window_end), bars_feed)
         spans = windows(window_start, window_end, None, bars)
     if not spans and not clock.get("is_open") and not first_run:
         state["windowEnd"] = window_end  # Market closed and nothing traded: nothing to publish.
@@ -125,8 +131,8 @@ def run(client, out_dir, state, now, preferred_feed="delayed_sip", symbols=None)
     state["windowEnd"] = window_end
 
     # Chart bars: the latest session (15-minute closes) and ~30 sessions of daily closes.
-    day_bars = client.bars(list(quotes), "15Min", ms_iso(window_end - DAY), ms_iso(window_end), feed)
-    month_bars = client.bars(list(quotes), "1Day", ms_iso(window_end - 45 * DAY), ms_iso(window_end), feed)
+    day_bars = client.bars(list(quotes), "15Min", ms_iso(window_end - DAY), ms_iso(window_end), bars_feed)
+    month_bars = client.bars(list(quotes), "1Day", ms_iso(window_end - 45 * DAY), ms_iso(window_end), bars_feed)
 
     meta = {"v": 1, "asOf": now, "windowStart": window_start, "windowEnd": window_end,
             "marketOpen": bool(clock.get("is_open")), "feed": feed}
