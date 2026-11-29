@@ -131,7 +131,8 @@ def run(client, out_dir, state, now, preferred_feed="delayed_sip", symbols=None)
     state["windowEnd"] = window_end
 
     # Chart bars: the latest session (15-minute closes) and ~30 sessions of daily closes.
-    day_bars = client.bars(list(quotes), "15Min", ms_iso(window_end - DAY), ms_iso(window_end), bars_feed)
+    # Look back a week so nights, weekends and holidays still chart the latest session (kept below).
+    day_bars = client.bars(list(quotes), "15Min", ms_iso(window_end - 7 * DAY), ms_iso(window_end), bars_feed)
     month_bars = client.bars(list(quotes), "1Day", ms_iso(window_end - 45 * DAY), ms_iso(window_end), bars_feed)
 
     meta = {"v": 1, "asOf": now, "windowStart": window_start, "windowEnd": window_end,

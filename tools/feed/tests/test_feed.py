@@ -135,6 +135,22 @@ class FeedTest(unittest.TestCase):
         meta = feed.run(client, self.out, None, NOW)
         self.assertEqual("delayed_sip", meta["feed"])  # The bars calls didn't raise, so they used "sip".
 
+    def test_day_chart_shows_the_last_session_on_a_weekend(self):
+        """On a Sunday there are no bars in the last 24 hours; the 1D chart must show Friday's session."""
+        sunday = NOW + 2 * 24 * 3_600_000  # NOW is a Friday 21:00 UTC.
+
+        class Weekend(FakeAlpaca):
+            def bars(self, symbols, timeframe, start, end, feed):
+                rows = super().bars(symbols, timeframe, start, end, feed)
+                # Like the real market: nothing after Friday's close.
+                return {s: [(t, c) for t, c in r if t <= NOW] for s, r in rows.items()}
+
+        feed.run(Weekend(), self.out, None, sunday)
+        day = self.read("bars/AAPL.json")["day"]
+        self.assertGreater(len(day), 10)
+        self.assertEqual(NOW // (24 * 3_600_000), day[-1][0] // (24 * 3_600_000))  # One session: Friday's.
+        self.assertEqual(day[0][0] // (24 * 3_600_000), day[-1][0] // (24 * 3_600_000))
+
     def test_nothing_to_publish_when_no_time_has_passed(self):
         feed.run(FakeAlpaca(), self.out, None, NOW)
         state = self.read("state/ai.json")
