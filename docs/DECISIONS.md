@@ -149,3 +149,9 @@ whatever the entry point.
 - **iOS notification:** iOS doesn't run apps at a chosen time, so it's a repeating local
   notification with generic text. The real result is on the full screen.
 
+### 17. Every stock is tradable in every league
+The owner didn't like stocks being locked by league (e.g. TSLA "Unlocks at Platinum"). Gating by
+volatility also blocked the names new players most want to trade and made Copy look broken. Leagues
+now unlock only **buying power (margin) and max position size**, which already cap risk. This
+supersedes the stock-access lever in #5 and the lock reason in #15 (`LOCKED_SYMBOL` is gone).
+

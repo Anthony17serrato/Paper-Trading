@@ -29,8 +29,8 @@ Three tabs that mirror the core loop: **how am I doing → trade → who's winni
 | Tab | What's there |
 | --- | --- |
 | **Home** | Your money (equity, chart, buying power), your league this week (rank, promotion/demotion zone, countdown to Friday) with the trading power it unlocks, and your holdings. Your avatar opens **Profile**. |
-| **Trade** | Search any US stock by name or ticker ("nvidia", "TSLA"), live prices, locked stocks marked with the league that unlocks them. The stock page has a 1D/1M chart, your position, live league trades in that stock (with **Copy**), and a bottom-sheet order ticket. |
-| **League** | **My league**: your weekly group of 30, ranked by weekly score, with promotion and demotion zones; browse any other league from the badge row. **All-time**: everyone across all leagues by career rating (podium, "Humans only"). **Live**: every fill in your league, stamped with the trader's rank; Copy shows a lock and the reason when a trade can't be mirrored. Tap anyone for their week, score breakdown, holdings and trades. |
+| **Trade** | Search any US stock by name or ticker ("nvidia", "TSLA"), live prices; every stock is tradable from day one. The stock page has a 1D/1M chart, your position, live league trades in that stock (with **Copy**), and a bottom-sheet order ticket. |
+| **League** | **My league**: your weekly group of 30, ranked by weekly score, with promotion and demotion zones; browse any other league from the badge row. **All-time**: everyone across all leagues by career rating (podium, "Humans only"). **Live**: every fill in your league, stamped with the trader's rank; Copy is disabled with a reason when a trade can't be mirrored ("Not held", "Run over"). Tap anyone for their week, score breakdown, holdings and trades. |
 | **Profile** | Score breakdown, recent league weeks, career (every run; start a new run), market data connection, theme, and a collapsible "How it works". |
 
 AI traders pre-seed the league and are always labelled **AI**.
@@ -46,8 +46,8 @@ Matching ignores punctuation and spacing, so "Take-two", "take two" and "TTWO" a
   is active.
 - **Real-time (optional):** add a free [Alpaca](https://alpaca.markets) API key pair in **Profile → Live
   market data**. The app streams real-time IEX prices for ~50 popular stocks and ETFs, loads the
-  latest session (1D chart) and two months of daily closes (1M chart, and the volatility that
-  decides which tier unlocks a stock). You can also add any listed US stock through search. Keys
+  latest session (1D chart) and two months of daily closes (1M chart and measured
+  volatility). You can also add any listed US stock through search. Keys
   are stored only on the device. For a public release, proxy the calls through a backend instead of
   shipping user keys.
 - Regenerate the bundled directory with `python3 tools/generate_symbol_directory.py` (source:
@@ -118,17 +118,16 @@ and [`Progression`](composeApp/src/commonMain/kotlin/com/papertrading/domain/Pro
 
 ### Leagues unlock trading power
 
-| League | Buying power | Max single position | Built-in stocks |
-| --- | --- | --- | --- |
-| Bronze | 1× equity (cash only) | 25% | 38 of 52 (volatility ≤ 35%) |
-| Silver | 1.25× | 35% | 43 |
-| Gold | 1.5× | 50% | 47 |
-| Platinum | 2× | 75% | all |
-| Diamond | 3× | 100% | all |
-| Legend | 4× | 150% | all |
+| League | Buying power | Max single position |
+| --- | --- | --- |
+| Bronze | 1× equity (cash only) | 25% |
+| Silver | 1.25× | 35% |
+| Gold | 1.5× | 50% |
+| Platinum | 2× | 75% |
+| Diamond | 3× | 100% |
+| Legend | 4× | 150% |
 
-Any other stock unlocks by its volatility (measured from real prices, or estimated from company
-size until then).
+Every US stock is tradable in every league; leagues only change how much you can deploy.
 
 - **Same start:** every run begins with $10,000 in Bronze, and rivals start there too.
 - **Power follows your current league:** a promotion adds it, a demotion takes it away (borrowed

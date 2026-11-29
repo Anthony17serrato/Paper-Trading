@@ -10,7 +10,6 @@ enum class TradeRejection(val message: String) {
     INVALID_PRICE("This stock has no valid price right now."),
     INSUFFICIENT_FUNDS("Not enough buying power for this order."),
     INSUFFICIENT_SHARES("You don't own enough shares to sell."),
-    LOCKED_SYMBOL("Rank up to unlock this stock."),
     POSITION_TOO_LARGE("That would exceed your tier's max position size."),
     RUN_OVER("This run is over. Start a new run to keep trading."),
 }
@@ -22,7 +21,6 @@ enum class TradeRejection(val message: String) {
 data class OrderLimits(
     val leverage: Double,
     val maxPositionFraction: Double,
-    val symbolUnlocked: Boolean,
 )
 
 /**
@@ -55,7 +53,6 @@ object TradingEngine {
                     if (notional > account.cash + EPSILON) return TradeResult.Rejected(TradeRejection.INSUFFICIENT_FUNDS)
                 } else {
                     if (account.busted) return TradeResult.Rejected(TradeRejection.RUN_OVER)
-                    if (!limits.symbolUnlocked) return TradeResult.Rejected(TradeRejection.LOCKED_SYMBOL)
                     val marketValue = account.marketValue(prices + (symbol to price))
                     val buyingPower = equityBefore * limits.leverage - marketValue
                     if (notional > buyingPower + EPSILON) return TradeResult.Rejected(TradeRejection.INSUFFICIENT_FUNDS)

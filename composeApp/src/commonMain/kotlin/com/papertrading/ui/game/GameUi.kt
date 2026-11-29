@@ -51,8 +51,6 @@ import com.papertrading.util.formatDecimal
 import com.papertrading.util.formatMoney
 import com.papertrading.util.formatPercent
 
-fun TradingPower.unlockedStocks(): Int = StockCatalog.stocks.count { Progression.isUnlocked(it, this) }
-
 fun TradingPower.leverageLabel(): String =
     if (leverage % 1.0 == 0.0) "${leverage.formatDecimal(0)}×" else "${leverage.formatDecimal(2).trimEnd('0')}×"
 
@@ -93,23 +91,15 @@ fun PerksList(power: TradingPower, previous: TradingPower? = null) {
             power.maxPositionFraction.formatPercent(0, showSign = false),
             previous != null && power.maxPositionFraction > previous.maxPositionFraction,
         )
-        Perk(
-            Icons.Rounded.LockOpen,
-            "Tradable stocks",
-            "${power.unlockedStocks()} of ${StockCatalog.stocks.size}",
-            previous != null && power.unlockedStocks() > previous.unlockedStocks(),
-        )
     }
 }
 
-/** What the next tier adds, e.g. "1.25× buying power · 35% positions · +4 stocks". */
+/** What the next tier adds, e.g. "1.25× buying power · 35% positions". */
 fun nextUnlockSummary(current: TradingPower, next: TradingPower): String = buildList {
     if (next.leverage > current.leverage) add("${next.leverageLabel()} buying power")
     if (next.maxPositionFraction > current.maxPositionFraction) {
         add("${next.maxPositionFraction.formatPercent(0, showSign = false)} positions")
     }
-    val newStocks = next.unlockedStocks() - current.unlockedStocks()
-    if (newStocks > 0) add("+$newStocks stocks")
 }.joinToString(" · ")
 
 /** Celebrations and warnings raised by the game rules. */

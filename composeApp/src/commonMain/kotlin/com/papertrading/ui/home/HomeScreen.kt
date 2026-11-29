@@ -56,7 +56,6 @@ import com.papertrading.ui.components.TierBadge
 import com.papertrading.ui.components.TraderAvatar
 import com.papertrading.ui.game.leverageLabel
 import com.papertrading.ui.game.nextUnlockSummary
-import com.papertrading.ui.game.unlockedStocks
 import com.papertrading.ui.theme.AppTheme
 import com.papertrading.ui.theme.color
 import com.papertrading.util.formatMoney
@@ -214,7 +213,7 @@ private fun RankCard(account: Account, group: LeagueGroup?, onClick: () -> Unit)
         }
         Spacer(Modifier.height(12.dp))
         Text(
-            "${power.leverageLabel()} buying power · ${power.maxPositionFraction.formatPercent(0, showSign = false)} max position · ${power.unlockedStocks()} stocks",
+            "${power.leverageLabel()} buying power · ${power.maxPositionFraction.formatPercent(0, showSign = false)} max position",
             style = MaterialTheme.typography.labelLarge,
         )
         league.next?.let { next ->

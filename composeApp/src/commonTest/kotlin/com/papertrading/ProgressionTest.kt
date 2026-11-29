@@ -33,7 +33,7 @@ class ProgressionTest {
 
     private fun Account.buy(symbol: String, qty: Int, price: Double) = TradingEngine.execute(
         this, symbol, TradeSide.BUY, qty, price, mapOf(symbol to price), 1, "x",
-        limits = Progression.limitsFor(this, StockCatalog.bySymbol.getValue(symbol)),
+        limits = Progression.limitsFor(this),
     )
 
     @Test
@@ -41,19 +41,15 @@ class ProgressionTest {
         Tier.entries.zipWithNext().forEach { (a, b) ->
             val pa = Progression.powerFor(a)
             val pb = Progression.powerFor(b)
-            assertTrue(pb.leverage >= pa.leverage && pb.maxPositionFraction >= pa.maxPositionFraction && pb.maxVolatility >= pa.maxVolatility)
+            assertTrue(pb.leverage >= pa.leverage && pb.maxPositionFraction >= pa.maxPositionFraction)
         }
         assertEquals(1.0, Progression.powerFor(Tier.BRONZE).leverage)
     }
 
     @Test
-    fun volatileStocksUnlockWithRank() {
-        val unlockedAtBronze = StockCatalog.stocks.count { Progression.unlockTier(it) == Tier.BRONZE }
-        assertTrue(unlockedAtBronze in 5 until StockCatalog.stocks.size)
-        assertTrue(StockCatalog.stocks.all { Progression.unlockTier(it) <= Tier.PLATINUM })
-        // COIN (75% vol) is locked for Bronze.
-        assertEquals(TradeRejection.LOCKED_SYMBOL, (account().buy("COIN", 1, 100.0) as TradeResult.Rejected).reason)
-        assertIs<TradeResult.Filled>(account(Tier.PLATINUM).buy("COIN", 1, 100.0))
+    fun everyStockIsTradableFromBronze() {
+        // Volatile names like COIN aren't gated by league; only size and leverage are.
+        assertIs<TradeResult.Filled>(account().buy("COIN", 1, 100.0))
     }
 
     @Test

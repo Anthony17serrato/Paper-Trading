@@ -120,7 +120,6 @@ fun StockDetail(
     val reference = if (range == ChartRange.DAY) quote.open else series.firstOrNull() ?: quote.price
     val rangeChange = if (reference == 0.0) 0.0 else shownPrice / reference - 1
     val position = account.position(quote.symbol)
-    val unlocked = Progression.isUnlocked(quote.stock, Progression.power(account))
 
     Scaffold(
         modifier = modifier,
@@ -169,20 +168,12 @@ fun StockDetail(
                     ) { Text("Sell", style = MaterialTheme.typography.titleMedium) }
                     Button(
                         onClick = { ticket = TicketRequest(TradeSide.BUY) },
-                        enabled = unlocked && !account.busted,
+                        enabled = !account.busted,
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.weight(1f).height(56.dp),
                     ) {
-                        if (!unlocked) {
-                            Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                        }
                         Text(
-                            when {
-                                account.busted -> "Run over"
-                                !unlocked -> "Unlocks at ${Progression.unlockTier(quote.stock).label}"
-                                else -> "Buy"
-                            },
+                            if (account.busted) "Run over" else "Buy",
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }

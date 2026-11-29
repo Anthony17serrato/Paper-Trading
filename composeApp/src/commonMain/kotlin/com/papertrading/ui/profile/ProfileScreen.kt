@@ -288,8 +288,7 @@ private fun HowScoringWorksCard() {
                     Text(tier.leagueName, style = MaterialTheme.typography.titleSmall)
                     Text(
                         "${power.leverage.formatDecimal(2).trimEnd('0').trimEnd('.')}× buying power · " +
-                            "${power.maxPositionFraction.formatPercent(0, showSign = false)} max position · " +
-                            "${StockCatalog.stocks.count { Progression.isUnlocked(it, power) }} stocks",
+                            "${power.maxPositionFraction.formatPercent(0, showSign = false)} max position",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

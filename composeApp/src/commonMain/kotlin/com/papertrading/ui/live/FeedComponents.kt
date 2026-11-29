@@ -184,7 +184,7 @@ fun FeedRow(
                     modifier = Modifier.height(32.dp),
                 ) {
                     Icon(
-                        if (blocked?.locked == true) Icons.Rounded.Lock else Icons.Rounded.ContentCopy,
+                        Icons.Rounded.ContentCopy,
                         contentDescription = null,
                         modifier = Modifier.size(14.dp),
                     )
@@ -200,27 +200,21 @@ fun FeedRow(
 sealed interface CopyState {
     data object Hidden : CopyState
     data object Allowed : CopyState
-    /** [reason] is short: a league name for locked stocks, or "Not held" / "Run over". */
-    data class Blocked(val reason: String, val locked: Boolean) : CopyState
+    /** [reason] is short: "Not held" or "Run over". */
+    data class Blocked(val reason: String) : CopyState
 }
 
 /**
- * Buys need the stock unlocked in the player's league and an active run; sells need a position in
- * the symbol. Your own trades show no Copy button.
+ * Buys need an active run; sells also need a position in the symbol. Your own trades show no Copy button.
  */
 fun copyState(item: FeedItem, account: Account): CopyState {
     if (item.isCurrentUser) return CopyState.Hidden
     return when (item.trade.side) {
-        TradeSide.BUY -> {
-            val stock = StockCatalog.bySymbol[item.trade.symbol] ?: SymbolDirectory.bySymbol[item.trade.symbol]?.toStock()
-            when {
-                account.busted -> CopyState.Blocked("Run over", locked = false)
-                stock == null -> CopyState.Allowed
-                !Progression.isUnlocked(stock, Progression.power(account)) ->
-                    CopyState.Blocked(Progression.unlockTier(stock).label, locked = true)
-                else -> CopyState.Allowed
-            }
+        TradeSide.BUY -> if (account.busted) CopyState.Blocked("Run over") else CopyState.Allowed
+        TradeSide.SELL -> when {
+            account.busted -> CopyState.Blocked("Run over")
+            account.position(item.trade.symbol) != null -> CopyState.Allowed
+            else -> CopyState.Blocked("Not held")
         }
-        TradeSide.SELL -> if (account.position(item.trade.symbol) != null) CopyState.Allowed else CopyState.Blocked("Not held", locked = false)
     }
 }

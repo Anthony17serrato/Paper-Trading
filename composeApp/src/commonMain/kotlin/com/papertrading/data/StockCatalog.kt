@@ -9,8 +9,8 @@ import com.papertrading.domain.Stock
  * them from these approximate reference prices and volatilities, and the UI labels prices as
  * simulated.
  *
- * Volatility (annualised) also decides when a stock unlocks in the game; live data replaces the
- * estimate with one measured from recent daily closes.
+ * Volatility (annualised) drives the simulator; live data replaces the estimate with one
+ * measured from recent daily closes.
  */
 object StockCatalog {
     val stocks: List<Stock> = listOf(

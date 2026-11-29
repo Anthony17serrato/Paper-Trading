@@ -274,7 +274,6 @@ private fun MarketList(
                         if (quote != null) {
                             QuoteRow(
                                 quote = quote,
-                                lockedUntil = Progression.unlockTier(quote.stock).takeIf { !Progression.isUnlocked(quote.stock, power) },
                                 selected = quote.symbol == selectedSymbol,
                                 onClick = { onSelect(quote.symbol) },
                             )
@@ -299,7 +298,6 @@ private fun MarketList(
                 items(quotes.values.toList(), key = { it.symbol }) { quote ->
                     QuoteRow(
                         quote = quote,
-                        lockedUntil = Progression.unlockTier(quote.stock).takeIf { !Progression.isUnlocked(quote.stock, power) },
                         selected = quote.symbol == selectedSymbol,
                         onClick = { onSelect(quote.symbol) },
                         modifier = Modifier.animateItem(),
@@ -360,7 +358,7 @@ private fun LoadingStock(symbol: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun QuoteRow(quote: Quote, lockedUntil: Tier?, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun QuoteRow(quote: Quote, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val market = AppTheme.marketColors
     Row(
         modifier
@@ -372,33 +370,12 @@ private fun QuoteRow(quote: Quote, lockedUntil: Tier?, selected: Boolean, onClic
             .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box {
-            TickerBadge(quote.symbol, quote.stock.sector, modifier = Modifier.alpha(if (lockedUntil != null) 0.55f else 1f))
-            if (lockedUntil != null) {
-                Box(
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(lockedUntil.containerColor(AppTheme.isDark)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Lock, contentDescription = "Locked", tint = lockedUntil.color(AppTheme.isDark), modifier = Modifier.size(12.dp))
-                }
-            }
-        }
+        TickerBadge(quote.symbol, quote.stock.sector)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(quote.symbol, style = MaterialTheme.typography.titleMedium)
             Text(
-                buildAnnotatedString {
-                    append(quote.stock.name)
-                    if (lockedUntil != null) {
-                        withStyle(SpanStyle(color = lockedUntil.color(AppTheme.isDark), fontWeight = FontWeight.Bold)) {
-                            append(" · ${lockedUntil.label}")
-                        }
-                    }
-                },
+                quote.stock.name,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

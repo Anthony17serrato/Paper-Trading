@@ -200,8 +200,8 @@ fun OnboardingScreen(takenHandles: Set<String>, onCreate: CreateProfile) {
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Text(
-                            "Rank up with good, well-sized trades to unlock more buying power, bigger positions " +
-                                "and more volatile stocks. Don't like where a run is heading? Start a new one anytime.",
+                            "Every US stock is yours to trade. Rank up with good, well-sized trades to unlock more " +
+                                "buying power and bigger positions. Don't like where a run is heading? Start a new one anytime.",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }

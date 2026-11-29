@@ -12,7 +12,7 @@ data class DirectoryEntry(
     val referencePrice: Double,
     val marketCapMillions: Long,
 ) {
-    /** Volatility estimate by size, until real daily closes are available. Drives tier unlocks. */
+    /** Volatility estimate by size, until real daily closes are available. */
     val estimatedVolatility: Double
         get() = when {
             marketCapMillions >= 200_000 -> 0.30

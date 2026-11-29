@@ -187,7 +187,7 @@ class TradingRepository(
             prices = quotes.mapValues { it.value.price },
             timestamp = now,
             id = nextTradeId(),
-            limits = Progression.limitsFor(account, stock),
+            limits = Progression.limitsFor(account),
         )
         if (result is TradeResult.Filled) {
             state.update { it?.copy(account = result.account) }

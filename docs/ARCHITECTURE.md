@@ -31,10 +31,10 @@ All background work runs in one `SupervisorJob` scope on `Dispatchers.Default`.
 
 | Component | Responsibility |
 | --- | --- |
-| `TradingEngine` | Executes market orders against an `Account` (cash, positions, average cost, realised P&L). Optional `OrderLimits`: unlocked symbol, `equity × leverage − market value` buying power, max position. |
+| `TradingEngine` | Executes market orders against an `Account` (cash, positions, average cost, realised P&L). Optional `OrderLimits`: `equity × leverage − market value` buying power, max position. |
 | `ScoreEngine` | `PerformanceStats` (return, max drawdown, win rate, profit factor, SQN, exposure, trade volatility) → `RiskRewardScore` (reward, risk, consistency, 0–1000 rating, tier, risk profile, placement confidence). |
 | `LeagueCalendar` / `LeagueRules` / `WeeklyScoring` / `LeagueStandings` | Weeks ending Friday 21:00 UTC, group size and promotion/demotion zones, the weekly score (eligible from 3 closed trades), group ranking. |
-| `Progression` | Game layer: `$10,000` start, `TradingPower` per tier, unlock tier per stock (volatility), buying power, promotion, margin call, bust, `newRun` (archives a `RunSummary`). |
+| `Progression` | Game layer: `$10,000` start, `TradingPower` per league (leverage, max position), buying power, promotion, margin call, bust, `newRun` (archives a `RunSummary`). |
 | `TradingRepository` | Owns `PersistedState` (account, settings, retired AI ids, Firebase session). Places orders with limits, samples equity every 10s, enforces rules every 2s (bust → margin call → promotion), and emits `GameEvent`s and the user's `TradeEvent`s. Persists with a 300 ms debounce. |
 | `StateStore` | Atomic JSON file (`paper_trading_state.json`) via kotlinx-io + kotlinx.serialization. |
 | `MarketDataHub` | The app's single `MarketDataSource`. It switches between `AlpacaMarketData` and `DelayedMarketData` whenever the Alpaca keys in settings change. It also exposes `status`, `search` and `track` (adds searched symbols and persists them to the watchlist). |

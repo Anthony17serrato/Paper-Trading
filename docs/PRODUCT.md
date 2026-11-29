@@ -48,6 +48,8 @@ Material 3 Expressive UI.
     (locked league, or a sell of a stock you don't own).
 13. **Weekly results:** a notification when the market closes on Friday, and a beautiful,
     expressive **full-screen result** on the next app entry, whatever the entry point.
+14. **No stocks locked by league.** Every stock is tradable from Bronze; leagues unlock only
+    buying power and position size.
 
 ## Game rules (summary)
 
@@ -61,8 +63,8 @@ Details and exact numbers are in the README ("Game rules", "The risk/reward scor
   - The **career rating** applies it to the whole run and drives the all-time board.
 - **Leagues:** Bronze, Silver, Gold, Platinum, Diamond, Legend. Groups of 30; the top 5 move up and
   the bottom 5 move down every Friday at 21:00 UTC.
-- **Unlocks by current league:** buying power 1×→4× (margin), max position 25%→150%, and access to
-  more volatile stocks. Demotion removes them again.
+- **Unlocks by current league:** buying power 1×→4× (margin), and max position 25%→150%. Every
+  stock is tradable in every league. Demotion removes the extra power again.
 - **Margin call** when leveraged exposure breaches maintenance (sells the largest positions).
   **Bust** below 20% of the starting balance ends the run.
 - **AI:** labelled everywhere. Once **10 real players have finished placement**, any AI ranked above a
@@ -76,7 +78,7 @@ Details and exact numbers are in the README ("Game rules", "The risk/reward scor
 - **Explain the game in place:**
   - Home says where you stand ("Promotion zone: on track for Gold", countdown to Friday) and what
     the next league unlocks.
-  - Locked stocks and disabled Copy buttons say which league unlocks them.
+  - Disabled Copy buttons say why ("Not held", "Run over").
 - **Honest data:** simulated prices are labelled as such, and AI is labelled as AI.
 
 ## Status

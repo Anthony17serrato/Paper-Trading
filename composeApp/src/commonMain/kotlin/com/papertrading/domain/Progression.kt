@@ -9,14 +9,12 @@ data class TradingPower(
     val leverage: Double,
     /** Largest single position allowed, as a fraction of equity. */
     val maxPositionFraction: Double,
-    /** Stocks with annualised volatility at or below this are tradable. */
-    val maxVolatility: Double,
 )
 
 /**
  * The game layer: everyone starts every run with the same capital, and climbing the weekly
- * leagues unlocks more trading power (leverage, bigger positions, wilder stocks). Power follows the
- * *current* league, so a demotion takes it away (positions above the new limits get margin-called).
+ * leagues unlocks more trading power (leverage and bigger positions). Every stock is tradable in
+ * every league. Power follows the *current* league, so a demotion takes it away (positions above the new limits get margin-called).
  */
 object Progression {
     const val STARTING_BALANCE = 10_000.0
@@ -28,24 +26,19 @@ object Progression {
     const val MAINTENANCE_BUFFER = 1.15
 
     fun powerFor(tier: Tier): TradingPower = when (tier) {
-        Tier.BRONZE -> TradingPower(tier, leverage = 1.0, maxPositionFraction = 0.25, maxVolatility = 0.35)
-        Tier.SILVER -> TradingPower(tier, leverage = 1.25, maxPositionFraction = 0.35, maxVolatility = 0.45)
-        Tier.GOLD -> TradingPower(tier, leverage = 1.5, maxPositionFraction = 0.5, maxVolatility = 0.55)
-        Tier.PLATINUM -> TradingPower(tier, leverage = 2.0, maxPositionFraction = 0.75, maxVolatility = 1.0)
-        Tier.DIAMOND -> TradingPower(tier, leverage = 3.0, maxPositionFraction = 1.0, maxVolatility = 1.0)
-        Tier.LEGEND -> TradingPower(tier, leverage = 4.0, maxPositionFraction = 1.5, maxVolatility = 1.0)
+        Tier.BRONZE -> TradingPower(tier, leverage = 1.0, maxPositionFraction = 0.25)
+        Tier.SILVER -> TradingPower(tier, leverage = 1.25, maxPositionFraction = 0.35)
+        Tier.GOLD -> TradingPower(tier, leverage = 1.5, maxPositionFraction = 0.5)
+        Tier.PLATINUM -> TradingPower(tier, leverage = 2.0, maxPositionFraction = 0.75)
+        Tier.DIAMOND -> TradingPower(tier, leverage = 3.0, maxPositionFraction = 1.0)
+        Tier.LEGEND -> TradingPower(tier, leverage = 4.0, maxPositionFraction = 1.5)
     }
 
     fun power(account: Account): TradingPower = powerFor(account.league)
 
-    fun isUnlocked(stock: Stock, power: TradingPower): Boolean = stock.volatility <= power.maxVolatility + 1e-9
-
-    /** The first tier at which [stock] becomes tradable. */
-    fun unlockTier(stock: Stock): Tier = Tier.entries.first { isUnlocked(stock, powerFor(it)) }
-
-    fun limitsFor(account: Account, stock: Stock): OrderLimits {
+    fun limitsFor(account: Account): OrderLimits {
         val power = power(account)
-        return OrderLimits(power.leverage, power.maxPositionFraction, isUnlocked(stock, power))
+        return OrderLimits(power.leverage, power.maxPositionFraction)
     }
 
     /** How much more can be bought right now, given leverage and current exposure. */
