@@ -1,5 +1,6 @@
 package com.papertrading.data.remote
 
+import io.ktor.client.request.patch
 import io.ktor.client.HttpClient
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
@@ -45,6 +46,20 @@ class RealtimeDatabase(
             namespace?.let { parameter("ns", it) }
             contentType(ContentType.Application.Json)
             setBody(value.toString())
+        }
+        if (!response.status.isSuccess()) throw FirebaseException(describe(response.status.value, response.bodyAsText()))
+    }
+
+    /**
+     * Multi-location update: writes every `path -> value` in [values] atomically (a null value
+     * deletes that path). Each location is checked against the security rules.
+     */
+    suspend fun patch(values: Map<String, JsonElement>) {
+        val response = client.patch("$baseUrl/.json") {
+            parameter("auth", idToken(false))
+            namespace?.let { parameter("ns", it) }
+            contentType(ContentType.Application.Json)
+            setBody(JsonObject(values).toString())
         }
         if (!response.status.isSuccess()) throw FirebaseException(describe(response.status.value, response.bodyAsText()))
     }

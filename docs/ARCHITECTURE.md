@@ -45,7 +45,7 @@ All background work runs in one `SupervisorJob` scope on `Dispatchers.Default`.
 | `RivalTradingEngine` | AI league: every 0.6–2s one rival acts. Activity is weighted by riskiness and skill. Take-profit / stop-loss / time-out exits; skilled rivals pick by momentum. |
 | `CompetitorGenerator` | 174 stable AI (29 per league, stronger higher up). Histories sit on absolute 12-hour slots since a fixed career start, so all devices agree on past results. |
 | `LeaderboardRepository` | Three views. **`myGroup`**: you, real players in your league-week and AI filling the seats, ranked by weekly score with zones. **`entries`**: the all-time board by career rating. **`browse(league)`**: another league's group. It also settles weeks at Friday's close (`completeWeeks`), builds the live feed and publishes your cards (all-time and league-week). |
-| `OnlineLeague` | Firebase: anonymous `FirebaseAuth` (REST, persisted refresh token) and `RealtimeDatabase` (REST + SSE). One stream of `/players` ordered by rating (top 100) gives players and their new trades. |
+| `OnlineLeague` | Firebase: anonymous `FirebaseAuth` (REST, persisted refresh token) and `RealtimeDatabase` (REST). Checks its league-week every minute: reads the `leagueIndex` change index, then downloads only changed cards. No connection stays open. The all-time board (top 100 by rating) is a one-off read every 5 minutes. |
 
 ## Data flows
 
@@ -72,8 +72,11 @@ through `PlatformNotifications` (`AndroidNotifications` / `IosNotifications`). A
 the screen and posts sample notifications. iOS: a repeating `UNCalendarNotificationTrigger` (Friday 21:02 UTC) with
 generic text.
 
-**Online.** Device A's `PUT /players/{uid}` reaches device B's SSE stream (`put`/`patch` events
-applied by `JsonTree`). That updates `OnlineLeague.players` (re-rank) and emits `newTrades` (feed).
+**Online.** Device A publishes with one atomic multi-location `PATCH`: `players/{uid}`,
+`leagues/{week}/{league}/{uid}` and `leagueIndex/{week}/{league}/{uid} = updatedAt`. Device B's
+minute check reads `leagueIndex/{week}/{league}`, sees A's time moved, and downloads A's card.
+That updates `OnlineLeague.leaguePlayers` (re-rank) and emits `newTrades` (feed). Cards republish
+immediately after a trade, and otherwise at most every 5 minutes as scores drift.
 
 ## Persistence schema (`PersistedState`)
 
@@ -90,7 +93,8 @@ New fields must have defaults; decoding ignores unknown keys.
 ## Firebase data model
 
 ```
-/leagues/{week}/{league}/{uid}: same card, written each week to the league it's in (streamed per league-week)
+/leagues/{week}/{league}/{uid}: same card, written each week to the league it's in (checked per league-week)
+/leagueIndex/{week}/{league}/{uid}: the card's updatedAt (the tiny node each device checks every minute)
 /players/{uid}: {
   displayName, handle, emoji, shape, hue, bio,
   rating, reward, risk, consistency, tier, closedTrades, totalTrades,

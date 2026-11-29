@@ -187,3 +187,20 @@ the one implementation. They're used by the weekly result screen, the notificati
 stock page's Buy / Sell bar. The content scrolls underneath with bottom padding equal to the
 measured actions height, which grows with the font size.
 
+### 21. League: check every minute, download only what changed
+Firebase Spark caps a database at **100 simultaneous connections** (it can't be raised) and **10 GB
+of downloads a month**. Exceeding either switches the app off. One open stream per device meant
+about 100 concurrent players at most. The owner wanted a 1-minute refresh without showing any less
+league data.
+- Each device checks `leagueIndex/{week}/{league}` (uid → `updatedAt`, a few bytes per player)
+  every minute. It downloads only cards whose time moved, or the whole league-week in one read when
+  more than 6 changed. The rest comes from its local copy, so the League tab is unchanged.
+- No connection stays open, so the 100-connection cap stops limiting players.
+- Publishing is one atomic multi-location `PATCH` (card, league card, index). Trades publish
+  immediately; score drift at most every 5 minutes, since every republish costs each groupmate one
+  card download.
+- Estimate: ~1–3 KB per check including overhead, so 0.5–1 MB per player per trading day. That's
+  roughly 300–600 daily players on the free plan. AI traders are computed on-device and cost nothing.
+- Prices will not go through Firebase (they'll come from a static feed), keeping its quota for the
+  league.
+

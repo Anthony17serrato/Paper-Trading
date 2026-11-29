@@ -61,11 +61,12 @@ implementation.
 
 - Each device signs in anonymously once (identity persisted) and publishes a small public card to
   `/players/{uid}`: name, avatar, rating, tier, return and its last 5 trades.
-- Each device keeps **one** streaming connection (server-sent events) to the top 100 cards ordered
-  by rating. That single stream feeds both the global rankings and the live feed of real players'
-  trades, so the free tier's 100 simultaneous connections go a long way.
-- The Realtime Database bills by bandwidth, not per-document reads, so a live leaderboard stays
-  within the free tier.
+- Each device checks its league-week **every minute**. It reads a tiny change index
+  (`leagueIndex/{week}/{league}`) and downloads only the cards that changed. No connection stays
+  open, so the free tier's 100-simultaneous-connection cap doesn't limit players.
+- The all-time board (top 100 by rating) is a one-off read every 5 minutes.
+- The Realtime Database bills by bandwidth, not per-document reads. Changes-only checks keep a
+  player at roughly 0.5–1 MB per trading day, so the free tier serves a few hundred daily players.
 - AI traders stay on each device as backfill. Once 10 real players finish placement, any AI ranked
   above a real player is retired (see `LeaguePolicy`).
 - **Trust model:** Spark has no server code, so scores are computed on-device. The rules in

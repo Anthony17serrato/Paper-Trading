@@ -455,7 +455,9 @@ class LeaderboardRepository(
     }
 
     companion object {
-        private const val PUBLISH_INTERVAL_MILLIS = 30_000L
+        // Score/return drift is republished at most every 5 minutes (trades publish immediately): each
+        // republish makes every player in the league-week download this card on their next check.
+        private const val PUBLISH_INTERVAL_MILLIS = 5 * 60_000L
         private const val LIVE_REFRESH_MILLIS = 2_000L
         private const val BROWSE_REFRESH_MILLIS = 15_000L
         private const val WEEK_CHECK_MILLIS = 30_000L

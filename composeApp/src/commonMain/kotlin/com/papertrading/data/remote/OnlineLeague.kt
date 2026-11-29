@@ -1,5 +1,7 @@
 package com.papertrading.data.remote
 
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import com.papertrading.util.nowMillis
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
@@ -79,9 +81,14 @@ data class RemotePlayer(
 /**
  * The shared, cross-device league on Firebase (free Spark plan): anonymous auth + Realtime
  * Database. Each device publishes its card twice – `players/{uid}` (all-time board) and
- * `leagues/{week}/{league}/{uid}` (this week's league) – and keeps one stream open: its own
- * league-week, which also carries those players' latest trades for the live feed. The all-time
- * board and other leagues are read with one-off requests.
+ * `leagues/{week}/{league}/{uid}` (this week's league) – plus a tiny change index,
+ * `leagueIndex/{week}/{league}/{uid} = updatedAt`, all in one atomic write.
+ *
+ * Its own league-week is checked every [pollMillis] (a minute) without holding a connection open,
+ * so the Spark plan's 100-connection cap doesn't limit players. Each check reads only the index
+ * (a few bytes per player), then downloads just the cards that changed; everything else comes
+ * from the local copy, so the full cards (including latest trades for the live feed) stay
+ * available at a fraction of the bandwidth. The all-time board and other leagues are one-off reads.
  *
  * Note: the Spark plan has no server code, so scores are computed on-device and trusted; the
  * database rules only validate shape, ownership and ranges.
@@ -92,10 +99,11 @@ class OnlineLeague(
     storedSession: () -> FirebaseSession?,
     onSession: (FirebaseSession) -> Unit,
     private val clock: () -> Long = ::nowMillis,
+    /** How often this device's league-week is checked for changes. */
+    private val pollMillis: Long = POLL_MILLIS,
     client: HttpClient = HttpClient {
         install(HttpTimeout) {
-            // Streams stay open indefinitely; the server sends keep-alives about every 30s.
-            socketTimeoutMillis = 120_000
+            requestTimeoutMillis = 30_000
         }
     },
 ) {
@@ -111,7 +119,7 @@ class OnlineLeague(
 
     private val _leaguePlayers = MutableStateFlow<Map<String, RemotePlayer>>(emptyMap())
 
-    /** Other real players in this device's league this week (live stream), keyed by uid. */
+    /** Other real players in this device's league this week (checked every minute), keyed by uid. */
     val leaguePlayers: StateFlow<Map<String, RemotePlayer>> = _leaguePlayers.asStateFlow()
 
     private val _allTimePlayers = MutableStateFlow<Map<String, RemotePlayer>>(emptyMap())
@@ -129,17 +137,20 @@ class OnlineLeague(
     private val seenTrades = HashSet<String>()
     private val watched = MutableStateFlow<Pair<Long, String>?>(null)
 
-    /** Streams `leagues/{week}/{league}` – one connection per device – switching when the league or week changes. */
+    /** Checks `leagues/{week}/{league}` every [pollMillis], switching when the league or week changes. */
     fun start() {
         val database = db ?: return
         scope.launch {
             watched.filterNotNull().collectLatest { (week, league) ->
                 _leaguePlayers.value = emptyMap()
                 seenTrades.clear()
-                database.stream(
-                    path = "leagues/$week/$league",
-                    onError = { _status.value = OnlineStatus.Error(it) },
-                ).collect { tree -> onLeague(tree) }
+                val cache = LeagueCache()
+                while (true) {
+                    runCatching { poll(database, week, league, cache) }
+                        .onSuccess { onLeague(cache.players) }
+                        .onFailure { _status.value = OnlineStatus.Error(it.message ?: "Couldn't reach the league") }
+                    delay(pollMillis)
+                }
             }
         }
         scope.launch {
@@ -154,13 +165,46 @@ class OnlineLeague(
         watched.value = week to league
     }
 
+    /** Cards already downloaded for the watched league-week, with the index time they were current at. */
+    private class LeagueCache {
+        val updatedAt = HashMap<String, Long>()
+        val players = HashMap<String, RemotePlayer>()
+    }
+
+    /**
+     * One check: read the change index, then download only the cards whose time moved. When
+     * many changed at once (first load, a busy minute), one read of the whole league-week is
+     * cheaper than many single reads.
+     */
+    private suspend fun poll(database: RealtimeDatabase, week: Long, league: String, cache: LeagueCache) {
+        val index = (database.get("leagueIndex/$week/$league") as? JsonObject).orEmpty()
+            .mapNotNull { (uid, ts) -> (ts as? JsonPrimitive)?.content?.toLongOrNull()?.let { uid to it } }
+            .toMap()
+        // Players who left the league-week (deleted profile, new run in another league).
+        (cache.players.keys - index.keys).forEach { cache.players.remove(it); cache.updatedAt.remove(it) }
+        val changed = index.filter { (uid, ts) -> (cache.updatedAt[uid] ?: Long.MIN_VALUE) < ts }
+        if (changed.isEmpty()) return
+        val fetched = if (changed.size > FULL_READ_THRESHOLD || cache.players.isEmpty()) {
+            parse(database.get("leagues/$week/$league")).filterKeys { it in changed }
+        } else {
+            changed.keys.mapNotNull { uid ->
+                val element = database.get("leagues/$week/$league/$uid")
+                runCatching { uid to RealtimeDatabase.json.decodeFromJsonElement(RemotePlayer.serializer(), element) }.getOrNull()
+            }.toMap()
+        }
+        fetched.forEach { (uid, player) ->
+            cache.players[uid] = player
+            cache.updatedAt[uid] = changed.getValue(uid)
+        }
+    }
+
     private fun parse(tree: JsonElement): Map<String, RemotePlayer> =
         (tree as? JsonObject).orEmpty().mapNotNull { (uid, element) ->
             runCatching { uid to RealtimeDatabase.json.decodeFromJsonElement(RemotePlayer.serializer(), element) }.getOrNull()
         }.toMap()
 
-    private fun onLeague(tree: JsonElement) {
-        val parsed = parse(tree)
+    private fun onLeague(players: Map<String, RemotePlayer>) {
+        val parsed = players.toMap()
         val others = parsed.filterKeys { it != auth?.uid }
         // Surface trades we haven't seen yet. On first load only recent ones, so the feed isn't flooded.
         val firstLoad = seenTrades.isEmpty()
@@ -201,16 +245,31 @@ class OnlineLeague(
             auth?.uid
         } ?: return
         val json = RealtimeDatabase.json.encodeToJsonElement(RemotePlayer.serializer(), player)
-        database.put("players/$uid", json)
-        if (player.week >= 0) database.put("leagues/${player.week}/${player.tier}/$uid", json)
+        // One atomic write: the all-time card, this week's league card and its change-index entry.
+        database.patch(
+            buildMap {
+                put("players/$uid", json)
+                if (player.week >= 0) {
+                    put("leagues/${player.week}/${player.tier}/$uid", json)
+                    put("leagueIndex/${player.week}/${player.tier}/$uid", JsonPrimitive(player.updatedAt))
+                }
+            },
+        )
     }
 
     /** Removes this device's cards (profile deleted). */
     suspend fun remove(week: Long, league: String) {
         val database = db ?: return
         val uid = auth?.uid ?: return
-        database.delete("players/$uid")
-        if (week >= 0) database.delete("leagues/$week/$league/$uid")
+        database.patch(
+            buildMap {
+                put("players/$uid", JsonNull)
+                if (week >= 0) {
+                    put("leagues/$week/$league/$uid", JsonNull)
+                    put("leagueIndex/$week/$league/$uid", JsonNull)
+                }
+            },
+        )
     }
 
     companion object {
@@ -218,5 +277,11 @@ class OnlineLeague(
         private const val ALL_TIME_REFRESH_MILLIS = 5 * 60_000L
         const val MAX_PUBLISHED_TRADES = 5
         private const val RECENT_TRADE_MILLIS = 15 * 60_000L
+
+        /** League-week check interval: every minute, as the owner asked. */
+        const val POLL_MILLIS = 60_000L
+
+        /** Above this many changed cards in one check, read the whole league-week in one request. */
+        private const val FULL_READ_THRESHOLD = 6
     }
 }

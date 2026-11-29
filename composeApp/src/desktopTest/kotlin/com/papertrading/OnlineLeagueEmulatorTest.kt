@@ -47,8 +47,8 @@ class OnlineLeagueEmulatorTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             var aliceSession: FirebaseSession? = null
-            val alice = OnlineLeague(config, scope, { aliceSession }, { aliceSession = it })
-            val bob = OnlineLeague(config, scope, { null }, {})
+            val alice = OnlineLeague(config, scope, { aliceSession }, { aliceSession = it }, pollMillis = 300)
+            val bob = OnlineLeague(config, scope, { null }, {}, pollMillis = 300)
 
             val bobSees = CopyOnWriteArrayList<Pair<String, RemoteTrade>>()
             scope.launch { bob.newTrades.collect { bobSees += it } }
@@ -80,7 +80,7 @@ class OnlineLeagueEmulatorTest {
             assertTrue(runCatching { alice.publish(card("Alice Doe", "Not A Handle!", 600)) }.isFailure, "invalid handle must be rejected")
 
             // A restarted device keeps its identity via the stored session.
-            val aliceAgain = OnlineLeague(config, scope, { aliceSession }, { aliceSession = it })
+            val aliceAgain = OnlineLeague(config, scope, { aliceSession }, { aliceSession = it }, pollMillis = 300)
             aliceAgain.publish(card("Alice Doe", "alice", 710, weeklyScore = 600))
             assertEquals(aliceUid, assertNotNull(aliceSession).uid)
             withTimeout(20_000) { bob.leaguePlayers.first { it[aliceUid]?.weeklyScore == 600 } }

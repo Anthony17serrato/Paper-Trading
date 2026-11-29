@@ -31,6 +31,19 @@
         }
       }
     },
+    // Change index for leagues/{week}/{league}: uid -> the card's updatedAt. Devices check this
+    // tiny node every minute and download only the cards whose time moved.
+    "leagueIndex": {
+      ".read": "auth != null",
+      "$week": {
+        "$league": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.isNumber() && newData.val() <= now + 60000"
+          }
+        }
+      }
+    },
     // All-time board: the top players by career rating, read by signed-in app users.
     "players": {
       ".read": "auth != null",
