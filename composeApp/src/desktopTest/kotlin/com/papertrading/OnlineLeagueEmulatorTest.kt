@@ -73,7 +73,7 @@ class OnlineLeagueEmulatorTest {
             // A restarted device keeps its identity via the stored session.
             val aliceAgain = OnlineLeague(config, scope, { aliceSession }, { aliceSession = it })
             aliceAgain.publish(card("Alice Doe", "alice", 700))
-            assertEquals(aliceUid, aliceSession!!.uid)
+            assertEquals(aliceUid, assertNotNull(aliceSession).uid)
             withTimeout(20_000) { bob.players.first { it[aliceUid]?.rating == 700 } }
 
             // Deleting the profile removes the card.

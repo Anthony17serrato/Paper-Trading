@@ -8,7 +8,10 @@ import com.papertrading.data.RivalTradingEngine
 import com.papertrading.data.StateStore
 import com.papertrading.data.StockCatalog
 import com.papertrading.data.TradingRepository
+import com.papertrading.data.market.DelayedMarketData
 import com.papertrading.data.market.MarketDataHub
+import com.papertrading.data.market.StooqApi
+import io.ktor.client.HttpClient
 import com.papertrading.data.remote.FirebaseConfig
 import com.papertrading.data.remote.OnlineLeague
 import com.papertrading.util.nowMillis
@@ -27,9 +30,9 @@ class AppGraph private constructor(storageDirectory: String) {
     private val simulator = MarketSimulator(StockCatalog.stocks, seed = 2026L)
     val trading = TradingRepository(StateStore(storageDirectory), { market }, scope)
 
-    /** Live market data when Alpaca keys are set in Profile, otherwise the offline simulator. */
+    /** Real-time Alpaca data when keys are set in Profile; otherwise free delayed prices (simulated fallback). */
     val market: MarketDataSource = MarketDataHub(
-        simulator = simulator,
+        offline = DelayedMarketData(simulator, StooqApi(HttpClient()), scope),
         settings = trading.settings,
         scope = scope,
         onWatch = { watched ->

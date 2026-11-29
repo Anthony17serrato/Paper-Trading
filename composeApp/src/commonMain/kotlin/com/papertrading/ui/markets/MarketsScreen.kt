@@ -205,6 +205,7 @@ private fun MarketList(
     val gainers = quotes.values.count { it.change >= 0 }
     val subtitle = when (val st = status) {
         MarketStatus.Simulated -> "Simulated prices"
+        MarketStatus.Delayed -> "Prices delayed ~15 min"
         MarketStatus.Connecting -> "Connecting to live market data…"
         is MarketStatus.Live -> if (st.marketOpen) "Live · $gainers of ${quotes.size} up today" else "Market closed · last prices"
         is MarketStatus.Error -> st.message
@@ -218,7 +219,7 @@ private fun MarketList(
                 title = { Text("Trade") },
                 subtitle = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (status is MarketStatus.Live || status == MarketStatus.Simulated) {
+                        if (status is MarketStatus.Live || status == MarketStatus.Simulated || status == MarketStatus.Delayed) {
                             LiveDot()
                             Spacer(Modifier.width(6.dp))
                         }
@@ -262,11 +263,7 @@ private fun MarketList(
                     }
                     found.isEmpty() -> item(key = "no-results") {
                         Text(
-                            if (status == MarketStatus.Simulated) {
-                                "No match for “$query” in the simulated market. Connect live market data in Profile to search every US stock."
-                            } else {
-                                "No US stocks match “$query”."
-                            },
+                            "No US stocks match “$query”. Try a ticker (e.g. TTWO) or part of the company name.",
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(24.dp),

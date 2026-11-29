@@ -45,8 +45,10 @@ data class Quote(
     val history: List<Double>,
     /** Daily closes (oldest first), when the source provides them. */
     val dailyCloses: List<Double> = emptyList(),
-    /** True when prices come from a real market data feed. */
+    /** True when prices come from real market data (real-time or delayed). */
     val isLive: Boolean = false,
+    /** True for free delayed (~15 min) prices rather than real-time. */
+    val isDelayed: Boolean = false,
 ) {
     val symbol: String get() = stock.symbol
     val change: Double get() = price - open

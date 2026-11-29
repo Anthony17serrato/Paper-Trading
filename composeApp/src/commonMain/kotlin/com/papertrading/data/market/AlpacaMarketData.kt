@@ -58,14 +58,15 @@ class AlpacaMarketData(
             ?.filter { it.exchange in LISTED_EXCHANGES }
             ?.also { assets = it }
             .orEmpty()
-        val trackedSymbols = tracked.map { it.symbol }.toSet()
-        val others = all.filter { it.symbol !in trackedSymbols }.map { SymbolMatch(it.symbol, it.name, tracked = false) }
-        return SymbolSearch.rank(query, tracked + others)
+        // The bundled directory answers instantly; Alpaca's asset list adds anything newer.
+        val others = all.map { SymbolMatch(it.symbol, it.name, tracked = false) }
+        return SymbolSearch.rank(query, tracked + SymbolDirectory.matches + others)
     }
 
     override fun track(symbol: String, name: String) {
         if (symbol in stocks.value) return
-        stocks.update { it + (symbol to Stock(symbol, name, Sector.OTHER, 0.0, DEFAULT_VOLATILITY, 0.0)) }
+        val stock = SymbolDirectory.bySymbol[symbol]?.toStock() ?: Stock(symbol, name, Sector.OTHER, 0.0, DEFAULT_VOLATILITY, 0.0)
+        stocks.update { it + (symbol to stock) }
         pending.update { it + symbol }
     }
 

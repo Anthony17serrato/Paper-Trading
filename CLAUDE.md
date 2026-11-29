@@ -33,6 +33,9 @@ SCREENSHOTS=1 ./gradlew --no-daemon :composeApp:desktopTest --tests '*Screenshot
 firebase emulators:exec --project demo-paper-league --only auth,database \
   "FIREBASE_EMULATOR_HOST=127.0.0.1 ./gradlew --no-daemon :composeApp:desktopTest --tests '*Emulator*'"
 
+# Refresh the bundled US stock directory used by search (commits a generated Kotlin file)
+python3 tools/generate_symbol_directory.py
+
 # iOS: open iosApp/iosApp.xcodeproj in Xcode (macOS only). The build phase runs
 # :composeApp:embedAndSignAppleFrameworkForXcode. Set TEAM_ID in iosApp/Configuration/Config.xcconfig.
 ```

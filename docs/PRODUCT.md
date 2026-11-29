@@ -37,6 +37,8 @@ Material 3 Expressive UI.
 6. **Simplify** the design, tabs and feature set ("as a senior staff designer").
 7. Search was weak (couldn't find NVIDIA) → **real live market data**.
 8. Use **Firebase free-tier APIs as the backend**.
+9. Search still failed without setup ("Take-two") → **search every US stock with no keys**, with free
+   delayed prices (chosen over simulated prices or keeping keys required).
 
 ## Game rules (summary)
 
@@ -69,7 +71,9 @@ Details and exact numbers are in the README ("Game rules", "The risk/reward scor
 | --- | --- |
 | Android | Builds (AGP 9.4.1, SDK 37); debug APK shared for testing. |
 | iOS | Code and Xcode project written; **not yet built** (needs a Mac). |
-| Live market data (Alpaca) | Implemented and tested against a mock server; **needs a real key check on device.** |
+| Search | All ≈4,400 listed US stocks bundled; punctuation-insensitive matching (tested). |
+| Free delayed prices (Stooq) | Implemented with per-stock simulated fallback; tested against a mock server. **Unverified against the real service**: this environment can't reach stooq.com, so check on a device. |
+| Real-time market data (Alpaca) | Implemented and tested against a mock server; **needs a real key check on device.** |
 | Online league (Firebase) | Implemented and verified end-to-end on the emulators; **needs the owner's Firebase project config** (`FIREBASE_API_KEY`, `FIREBASE_DATABASE_URL`). |
 
 ## Open questions / next steps

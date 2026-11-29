@@ -380,17 +380,18 @@ private fun MarketDataCard(
     val market = AppTheme.marketColors
     val (statusText, statusColor) = when (status) {
         MarketStatus.Simulated -> "Simulated prices" to MaterialTheme.colorScheme.onSurfaceVariant
+        MarketStatus.Delayed -> "Free prices, delayed ~15 min" to MaterialTheme.colorScheme.onSurfaceVariant
         MarketStatus.Connecting -> "Connecting…" to MaterialTheme.colorScheme.onSurfaceVariant
         is MarketStatus.Live -> (if (status.marketOpen) "Live · market open" else "Live · market closed") to market.gain
         is MarketStatus.Error -> status.message to MaterialTheme.colorScheme.error
     }
     SectionCard {
-        Text("Live market data", style = MaterialTheme.typography.titleLarge)
+        Text("Real-time market data", style = MaterialTheme.typography.titleLarge)
         Text(statusText, style = MaterialTheme.typography.labelLarge, color = statusColor)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Use real-time US stock prices by adding a free Alpaca market data key (alpaca.markets → paper trading → API keys). " +
-                "Without one, the app runs a simulated market. Keys are stored only on this device.",
+            "Prices are free and delayed about 15 minutes. For real-time prices, add a free Alpaca key " +
+                "(alpaca.markets → paper trading → API keys). Keys are stored only on this device.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -422,7 +423,7 @@ private fun MarketDataCard(
                 shapes = ButtonDefaults.shapes(),
             ) { Text("Connect") }
             if (settings.hasMarketDataKeys) {
-                TextButton(onClick = onDisconnect) { Text("Use simulated prices") }
+                TextButton(onClick = onDisconnect) { Text("Use free delayed prices") }
             }
         }
     }

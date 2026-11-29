@@ -1,5 +1,6 @@
 package com.papertrading.data
 
+import com.papertrading.data.market.SymbolDirectory
 import com.papertrading.data.market.SymbolMatch
 import com.papertrading.data.market.SymbolSearch
 import com.papertrading.domain.Quote
@@ -10,6 +11,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -23,6 +26,9 @@ import kotlin.random.Random
 sealed interface MarketStatus {
     /** Offline simulator (no market data connected). */
     data object Simulated : MarketStatus
+
+    /** Free real prices, delayed ~15 minutes (no setup). */
+    data object Delayed : MarketStatus
     data object Connecting : MarketStatus
     data class Live(val marketOpen: Boolean) : MarketStatus
     data class Error(val message: String, val invalidCredentials: Boolean = false) : MarketStatus
@@ -49,13 +55,17 @@ interface MarketDataSource {
  */
 class MarketSimulator(
     stocks: List<Stock>,
-    seed: Long,
+    private val seed: Long,
     private val tickMillis: Long = 1_000,
     private val windowSize: Int = HISTORY_SIZE,
 ) : MarketDataSource {
 
     private val random = Random(seed)
+    /** Momentum state per symbol. Only touched during construction and by the ticking coroutine. */
     private val trends = HashMap<String, Double>()
+
+    /** Stocks added via [track], seeded by the next [tick] so all state changes stay on one coroutine. */
+    private val pending = MutableStateFlow<List<Stock>>(emptyList())
     private val _quotes = MutableStateFlow(stocks.associate { it.symbol to seedQuote(it, seed) })
     override val quotes: StateFlow<Map<String, Quote>> = _quotes.asStateFlow()
     override val status: StateFlow<MarketStatus> = MutableStateFlow(MarketStatus.Simulated)
@@ -67,7 +77,14 @@ class MarketSimulator(
     }
 
     override suspend fun search(query: String): List<SymbolMatch> =
-        SymbolSearch.rank(query, _quotes.value.values.map { SymbolMatch(it.symbol, it.stock.name, tracked = true) })
+        SymbolSearch.rank(query, _quotes.value.values.map { SymbolMatch(it.symbol, it.stock.name, tracked = true) } + SymbolDirectory.matches)
+
+    /** Adds any directory stock, simulated from its reference price. */
+    override fun track(symbol: String, name: String) {
+        if (symbol in _quotes.value) return
+        val stock = SymbolDirectory.bySymbol[symbol]?.toStock() ?: return
+        pending.update { list -> if (list.any { it.symbol == symbol }) list else list + stock }
+    }
 
     override fun start(scope: CoroutineScope) {
         if (job?.isActive == true) return
@@ -81,11 +98,15 @@ class MarketSimulator(
 
     /** Advances every price by one step. Exposed for tests. */
     fun tick() {
-        _quotes.value = _quotes.value.mapValues { (symbol, quote) ->
+        val added = pending.getAndUpdate { emptyList() }
+            .filter { it.symbol !in _quotes.value }
+            .associate { it.symbol to seedQuote(it, seed) }
+        val current = _quotes.value
+        _quotes.value = current.mapValues { (symbol, quote) ->
             val trend = nextTrend(trends[symbol] ?: 0.0, random).also { trends[symbol] = it }
             val next = step(quote.price, quote.stock, random, trend)
             quote.copy(price = next, history = (quote.history + next).takeLast(windowSize))
-        }
+        } + added
     }
 
     private fun seedQuote(stock: Stock, seed: Long): Quote {

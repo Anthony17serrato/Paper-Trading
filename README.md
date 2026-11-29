@@ -37,14 +37,21 @@ AI traders pre-seed the league and are always labelled **AI**.
 
 ## Market data
 
-- **Live (recommended):** add a free [Alpaca](https://alpaca.markets) API key pair in **Profile → Live
+Search covers **every NYSE/Nasdaq/AMEX stock** (≈4,400, bundled in the app, so it works offline).
+Matching ignores punctuation and spacing, so "Take-two", "take two" and "TTWO" all find Take-Two.
+
+- **Default (no setup):** free prices delayed ~15 minutes from Stooq for every stock on screen, with
+  a month of daily closes for charts. If Stooq can't provide a price (offline, rate-limited), that
+  stock falls back to simulated prices from its reference price. The Trade tab labels which mode
+  is active.
+- **Real-time (optional):** add a free [Alpaca](https://alpaca.markets) API key pair in **Profile → Live
   market data**. The app streams real-time IEX prices for ~50 popular stocks and ETFs, loads the
   latest session (1D chart) and two months of daily closes (1M chart, and the volatility that
   decides which tier unlocks a stock). You can also add any listed US stock through search. Keys
   are stored only on the device. For a public release, proxy the calls through a backend instead of
   shipping user keys.
-- **Offline:** without keys, a simulator drives the same real companies from reference prices, and
-  the app labels prices as simulated.
+- Regenerate the bundled directory with `python3 tools/generate_symbol_directory.py` (source:
+  [US-Stock-Symbols](https://github.com/rreichel3/US-Stock-Symbols), from nasdaq.com listings).
 
 ## Backend: Firebase (free Spark plan)
 
