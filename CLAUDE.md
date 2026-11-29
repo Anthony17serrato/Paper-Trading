@@ -75,8 +75,8 @@ docs/                       Product, architecture, decisions, screenshots
 
 ## Configuration
 
-Build-time values are read from Gradle properties, environment variables or `local.properties`
-(gitignored), and generated into `com.papertrading.AppConfig` by the `generateAppConfig` task:
+Build-time values are read from Gradle properties, environment variables, `local.properties`
+(gitignored) or `firebase.properties` (committed; written by `tools/firebase_setup.sh`), and generated into `com.papertrading.AppConfig` by the `generateAppConfig` task:
 
 | Key | Purpose |
 | --- | --- |

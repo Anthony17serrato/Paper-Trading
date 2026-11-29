@@ -10,13 +10,19 @@ plugins {
     alias(libs.plugins.kotlinSerialization)
 }
 
-// Firebase web config for the online league, from (in priority order) Gradle properties,
-// environment variables or local.properties. Missing values build an offline-only app.
+// Firebase config for the online league and analytics, from (in priority order) Gradle
+// properties, environment variables, local.properties (gitignored) or firebase.properties (committed:
+// these values identify the project and aren't secret; the database rules protect the data).
+// Missing values build an offline-only app.
 val localProperties = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
+val firebaseProperties = Properties().apply {
+    rootProject.file("firebase.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
 fun appConfig(name: String): String =
-    (findProperty(name) as String?) ?: System.getenv(name) ?: localProperties.getProperty(name) ?: ""
+    (findProperty(name) as String?) ?: System.getenv(name) ?: localProperties.getProperty(name)
+        ?: firebaseProperties.getProperty(name) ?: ""
 
 val generateAppConfig by tasks.registering {
     val apiKey = appConfig("FIREBASE_API_KEY")

@@ -76,17 +76,19 @@ implementation.
 
 ### Setup
 
-1. Create a project at [console.firebase.google.com](https://console.firebase.google.com) (Spark plan).
-2. **Authentication → Sign-in method → Anonymous → Enable.**
-3. **Realtime Database → Create database**, then paste `firebase/database.rules.json` into the
-   **Rules** tab and publish (or run `firebase deploy --only database`).
-4. **Project settings → Your apps → Add web app**, and copy `apiKey` and `databaseURL`.
-5. Add them to `local.properties` (or as Gradle properties / environment variables):
+Run the setup script from the repo root (on a machine with a browser):
 
-   ```properties
-   FIREBASE_API_KEY=AIza...
-   FIREBASE_DATABASE_URL=https://your-project-default-rtdb.firebaseio.com
-   ```
+```bash
+bash tools/firebase_setup.sh                 # creates a new project
+bash tools/firebase_setup.sh my-project-id   # or uses one you made in the console
+```
+
+It signs you in, creates the project, the Android app (`com.papertrading`) and the Realtime
+Database, and deploys `firebase/database.rules.json`. Then it opens the console for the two steps
+the CLI can't do (enabling **Anonymous** sign-in, which it checks, and optionally **Google
+Analytics**). Last, it writes `firebase.properties` and pushes it. Those values identify the
+project and aren't secret, so builds pick them up with no further setup. Re-running it is safe.
+After changing the rules, run `firebase deploy --only database`.
 
 Builds without these values run the league offline on the device.
 
