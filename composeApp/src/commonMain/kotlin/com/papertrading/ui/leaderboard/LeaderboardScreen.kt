@@ -53,6 +53,7 @@ import com.papertrading.AppGraph
 import com.papertrading.PlatformBackHandler
 import com.papertrading.data.FeedItem
 import com.papertrading.data.LeaderboardEntry
+import com.papertrading.data.remote.OnlineStatus
 import com.papertrading.domain.Account
 import com.papertrading.ui.components.AiBadge
 import com.papertrading.ui.components.ConnectedToggleGroup
@@ -145,6 +146,7 @@ private fun LeagueList(
     val now by rememberNow()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val me = entries.firstOrNull { it.isCurrentUser }
+    val onlineStatus by graph.online.status.collectAsState()
 
     val ranked = entries.filter { !humansOnly || !it.profile.isAi }
     val showPodium = !humansOnly && ranked.size >= 3
@@ -156,7 +158,15 @@ private fun LeagueList(
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text("League") },
-                subtitle = { Text(if (me != null) "You're #${me.rank} of ${entries.size}" else "Ranked by risk-adjusted score") },
+                subtitle = {
+                    val scope = when (onlineStatus) {
+                        is OnlineStatus.Online -> "global league"
+                        OnlineStatus.Connecting -> "connecting…"
+                        is OnlineStatus.Error -> "offline"
+                        OnlineStatus.Disabled -> "on this device"
+                    }
+                    Text(if (me != null) "You're #${me.rank} of ${entries.size} · $scope" else "Ranked by risk-adjusted score")
+                },
                 scrollBehavior = scrollBehavior,
             )
         },

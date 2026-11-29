@@ -1,0 +1,34 @@
+{
+  "rules": {
+    // Only the top of the league is read (ordered by rating), and only by signed-in app users.
+    "players": {
+      ".read": "auth != null",
+      ".indexOn": ["rating"],
+      "$uid": {
+        // Each device can only write its own player card.
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['displayName', 'handle', 'emoji', 'rating', 'tier', 'updatedAt'])",
+        "displayName": { ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 24" },
+        "handle": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_]{3,20}$/)" },
+        "emoji": { ".validate": "newData.isString() && newData.val().length <= 8" },
+        "bio": { ".validate": "newData.isString() && newData.val().length <= 80" },
+        "rating": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000" },
+        "reward": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+        "risk": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+        "consistency": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+        "tier": { ".validate": "newData.isString() && newData.val().matches(/^(BRONZE|SILVER|GOLD|PLATINUM|DIAMOND|LEGEND)$/)" },
+        "updatedAt": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
+        "trades": {
+          // At most the 5 latest fills are published.
+          ".validate": "!newData.hasChild('5')",
+          "$i": {
+            ".validate": "newData.hasChildren(['id', 'symbol', 'side', 'qty', 'price', 'ts'])",
+            "side": { ".validate": "newData.val() === 'BUY' || newData.val() === 'SELL'" },
+            "qty": { ".validate": "newData.isNumber() && newData.val() > 0" },
+            "price": { ".validate": "newData.isNumber() && newData.val() > 0" }
+          }
+        }
+      }
+    }
+  }
+}

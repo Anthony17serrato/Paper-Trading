@@ -35,6 +35,49 @@ AI traders pre-seed the league and are always labelled **AI**.
 - **Offline:** without keys, a simulator drives the same real companies from reference prices, and
   the app labels prices as simulated.
 
+## Backend: Firebase (free Spark plan)
+
+The shared league runs on **Firebase Authentication (anonymous)** and the **Realtime Database**,
+called over REST from common Kotlin (Ktor). There are no native SDKs, so Android and iOS share one
+implementation.
+
+- Each device signs in anonymously once (identity persisted) and publishes a small public card to
+  `/players/{uid}`: name, avatar, rating, tier, return and its last 5 trades.
+- Each device keeps **one** streaming connection (server-sent events) to the top 100 cards ordered
+  by rating. That single stream feeds both the global rankings and the live feed of real players'
+  trades, so the free tier's 100 simultaneous connections go a long way.
+- The Realtime Database bills by bandwidth, not per-document reads, so a live leaderboard stays
+  within the free tier.
+- AI traders stay on each device as backfill. Once 10 real players finish placement, any AI ranked
+  above a real player is retired (see `LeaguePolicy`).
+- **Trust model:** Spark has no server code, so scores are computed on-device. The rules in
+  [`firebase/database.rules.json`](firebase/database.rules.json) enforce ownership, shape and value
+  ranges, but a modified client could still post a fake score. Moving scoring to Cloud Functions
+  needs the Blaze plan.
+
+### Setup
+
+1. Create a project at [console.firebase.google.com](https://console.firebase.google.com) (Spark plan).
+2. **Authentication → Sign-in method → Anonymous → Enable.**
+3. **Realtime Database → Create database**, then paste `firebase/database.rules.json` into the
+   **Rules** tab and publish (or run `firebase deploy --only database`).
+4. **Project settings → Your apps → Add web app**, and copy `apiKey` and `databaseURL`.
+5. Add them to `local.properties` (or as Gradle properties / environment variables):
+
+   ```properties
+   FIREBASE_API_KEY=AIza...
+   FIREBASE_DATABASE_URL=https://your-project-default-rtdb.firebaseio.com
+   ```
+
+Builds without these values run the league offline on the device.
+
+### Testing against the emulators
+
+```bash
+firebase emulators:exec --project demo-paper-league --only auth,database \
+  "FIREBASE_EMULATOR_HOST=127.0.0.1 ./gradlew --no-daemon :composeApp:desktopTest --tests '*Emulator*'"
+```
+
 ## Game rules
 
 Implemented in [`Progression`](composeApp/src/commonMain/kotlin/com/papertrading/domain/Progression.kt).

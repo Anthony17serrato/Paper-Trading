@@ -1,5 +1,6 @@
 package com.papertrading.data
 
+import com.papertrading.data.remote.FirebaseSession
 import com.papertrading.domain.Account
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
@@ -36,6 +37,8 @@ data class PersistedState(
     val settings: AppSettings = AppSettings(),
     /** AI profiles permanently removed from the league by [LeaguePolicy]. */
     val retiredAiIds: Set<String> = emptySet(),
+    /** Anonymous Firebase identity for the online league. */
+    val firebaseSession: FirebaseSession? = null,
 )
 
 /** Persists the whole app state as a single JSON document in the app's private storage directory. */

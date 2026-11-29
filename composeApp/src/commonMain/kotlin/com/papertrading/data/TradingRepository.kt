@@ -1,5 +1,6 @@
 package com.papertrading.data
 
+import com.papertrading.data.remote.FirebaseSession
 import com.papertrading.domain.Account
 import com.papertrading.domain.Progression
 import com.papertrading.domain.ScoreEngine
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -88,6 +90,17 @@ class TradingRepository(
     val retiredAiIds: StateFlow<Set<String>> = state
         .map { it?.retiredAiIds ?: emptySet() }
         .stateIn(scope, SharingStarted.Eagerly, emptySet())
+
+    /** Suspends until saved state has loaded. */
+    suspend fun awaitLoaded() {
+        state.first { it != null }
+    }
+
+    val firebaseSession: FirebaseSession? get() = state.value?.firebaseSession
+
+    fun saveFirebaseSession(session: FirebaseSession) {
+        state.update { it?.copy(firebaseSession = session) }
+    }
 
     fun retireAi(ids: Set<String>) {
         if (ids.isEmpty()) return

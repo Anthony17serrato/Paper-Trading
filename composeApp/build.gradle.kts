@@ -1,5 +1,6 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -7,6 +8,42 @@ plugins {
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinSerialization)
+}
+
+// Firebase web config for the online league, from (in priority order) Gradle properties,
+// environment variables or local.properties. Missing values build an offline-only app.
+val localProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun appConfig(name: String): String =
+    (findProperty(name) as String?) ?: System.getenv(name) ?: localProperties.getProperty(name) ?: ""
+
+val generateAppConfig by tasks.registering {
+    val apiKey = appConfig("FIREBASE_API_KEY")
+    val databaseUrl = appConfig("FIREBASE_DATABASE_URL")
+    val emulatorHost = appConfig("FIREBASE_EMULATOR_HOST")
+    val outputDir = layout.buildDirectory.dir("generated/appconfig/kotlin")
+    inputs.property("apiKey", apiKey)
+    inputs.property("databaseUrl", databaseUrl)
+    inputs.property("emulatorHost", emulatorHost)
+    outputs.dir(outputDir)
+    doLast {
+        val file = outputDir.get().file("com/papertrading/AppConfig.kt").asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            """
+            |package com.papertrading
+            |
+            |/** Generated from FIREBASE_* build properties. Do not edit. */
+            |object AppConfig {
+            |    const val FIREBASE_API_KEY = "$apiKey"
+            |    const val FIREBASE_DATABASE_URL = "$databaseUrl"
+            |    /** Local Firebase emulator host for development builds; empty in release builds. */
+            |    const val FIREBASE_EMULATOR_HOST = "$emulatorHost"
+            |}
+            |""".trimMargin(),
+        )
+    }
 }
 
 kotlin {
@@ -44,6 +81,9 @@ kotlin {
     }
 
     sourceSets {
+        commonMain {
+            kotlin.srcDir(generateAppConfig)
+        }
         commonMain.dependencies {
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)

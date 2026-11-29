@@ -9,10 +9,13 @@ import com.papertrading.data.StateStore
 import com.papertrading.data.StockCatalog
 import com.papertrading.data.TradingRepository
 import com.papertrading.data.market.MarketDataHub
+import com.papertrading.data.remote.FirebaseConfig
+import com.papertrading.data.remote.OnlineLeague
 import com.papertrading.util.nowMillis
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Process-wide dependency graph. Lives as long as the process so the simulated market keeps ticking
@@ -34,12 +37,29 @@ class AppGraph private constructor(storageDirectory: String) {
         },
     )
     private val rivals = RivalTradingEngine(CompetitorGenerator.generate(now = nowMillis()), market, seed = nowMillis())
-    val leaderboard = LeaderboardRepository(rivals, trading, market, scope)
+
+    /** Shared cross-device league on Firebase; disabled when this build has no Firebase config. */
+    val online = OnlineLeague(
+        config = FirebaseConfig(
+            apiKey = AppConfig.FIREBASE_API_KEY,
+            databaseUrl = AppConfig.FIREBASE_DATABASE_URL,
+            emulatorHost = AppConfig.FIREBASE_EMULATOR_HOST.ifBlank { null },
+        ).takeIf { it.isComplete },
+        scope = scope,
+        storedSession = { trading.firebaseSession },
+        onSession = trading::saveFirebaseSession,
+    )
+    val leaderboard = LeaderboardRepository(rivals, trading, market, online, scope)
 
     private fun start() {
         market.start(scope)
         trading.start()
         rivals.start(scope)
+        // Connect once saved state (including the stored Firebase identity) has loaded.
+        scope.launch {
+            trading.awaitLoaded()
+            online.start()
+        }
     }
 
     companion object {
