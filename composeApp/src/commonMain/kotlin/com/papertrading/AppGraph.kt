@@ -14,7 +14,13 @@ import com.papertrading.data.market.StooqApi
 import io.ktor.client.HttpClient
 import com.papertrading.data.remote.FirebaseConfig
 import com.papertrading.data.remote.OnlineLeague
+import com.papertrading.data.SessionState
+import com.papertrading.domain.LeagueCalendar
+import com.papertrading.domain.LeagueResult
 import com.papertrading.util.nowMillis
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -54,6 +60,21 @@ class AppGraph private constructor(storageDirectory: String) {
         onSession = trading::saveFirebaseSession,
     )
     val leaderboard = LeaderboardRepository(rivals, trading, market, online, scope)
+
+    /**
+     * For the Friday-close notification: waits (up to [timeoutMillis]) until the leaderboard has
+     * settled the week that just ended, then returns the result the player hasn't seen yet, or null
+     * (no profile, already seen, or the rollover didn't finish in time).
+     */
+    suspend fun awaitUnseenWeeklyResult(timeoutMillis: Long = 120_000): LeagueResult? {
+        trading.awaitLoaded()
+        if (trading.session.value !is SessionState.Active) return null
+        val week = LeagueCalendar.weekOf(nowMillis())
+        val account = withTimeoutOrNull(timeoutMillis) {
+            trading.session.mapNotNull { (it as? SessionState.Active)?.account }.first { it.leagueWeek >= week }
+        }
+        return account?.unseenResult
+    }
 
     private fun start() {
         market.start(scope)

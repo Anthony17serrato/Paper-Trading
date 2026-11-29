@@ -56,12 +56,12 @@ composeApp/                 KMP library: all shared code and UI (android / iosAr
       market/               Alpaca client, AlpacaMarketData, MarketDataHub (live ↔ simulator), SymbolSearch
       remote/               Firebase Auth + Realtime Database over REST/SSE, OnlineLeague
     ui/                     Compose: theme/, components/, home/, markets/ (Trade tab), leaderboard/ (League tab),
-                            live/ (feed rows), game/ (perks, dialogs), profile/, onboarding/
+                            live/ (feed rows), game/ (perks, dialogs, WeeklyResultScreen), profile/, onboarding/
     App.kt                  Session gate + 3-tab NavigationSuiteScaffold shell
     AppGraph.kt             Process-wide manual DI graph
   src/commonTest/           Unit tests (domain, data, Alpaca against a mock engine, JSON stream patching)
   src/desktopTest/          Emulator end-to-end test, screenshot harness
-androidApp/                 Thin Android application module (MainActivity, manifest, resources)
+androidApp/                 Thin Android application module (MainActivity, weekly-result WorkManager notifier, manifest, resources)
 iosApp/                     Xcode project (SwiftUI host for the shared Compose UI)
 firebase/                   Realtime Database security rules (deploy with `firebase deploy --only database`)
 docs/                       Product, architecture, decisions, screenshots

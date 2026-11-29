@@ -16,7 +16,7 @@ windows.
   <img src="docs/screenshots/league.png" width="19%" alt="My league this week" />
   <img src="docs/screenshots/league-alltime.png" width="19%" alt="All-time board" />
   <img src="docs/screenshots/league-live.png" width="19%" alt="Live trades with Copy" />
-  <img src="docs/screenshots/promotion.png" width="19%" alt="Weekly promotion" />
+  <img src="docs/screenshots/result-promoted.png" width="19%" alt="Weekly result: promoted" />
 </p>
 
 **Docs:** [Product](docs/PRODUCT.md) · [Architecture](docs/ARCHITECTURE.md) ·
@@ -110,7 +110,10 @@ and [`Progression`](composeApp/src/commonMain/kotlin/com/papertrading/domain/Pro
   It only counts once you've **closed 3 trades** in the week.
 - Every **Friday at 21:00 UTC** (after the US close) the **top 5 move up** and the **bottom 5 move
   down**. You can't be promoted without a score, and inactive players sink.
-- A dialog shows the result and what changed. Missed weeks are settled as inactive.
+- When the market closes on Friday you get a **notification** (Android: the actual result; iOS: a
+  reminder). The next time you open the app, from any entry point, a **full-screen weekly result**
+  plays: the badge morphs into your new league, your rank counts down to your finish, the group
+  ladder shows the zones, and confetti marks a promotion. Missed weeks are settled as inactive.
 - Other leagues can be browsed. The **all-time board** ranks everyone by career rating.
 
 ### Leagues unlock trading power

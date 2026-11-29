@@ -130,6 +130,8 @@ data class Account(
     val peakTier: Tier = Tier.BRONZE,
     /** Finished weeks, newest last. */
     val leagueHistory: List<LeagueResult> = emptyList(),
+    /** Latest finished week the player has seen the result screen for. */
+    val lastSeenResultWeek: Long = -1,
     /** Set when equity collapses: the run is over and trading is disabled. */
     val busted: Boolean = false,
     val pastRuns: List<RunSummary> = emptyList(),
@@ -140,6 +142,9 @@ data class Account(
         positions.sumOf { it.quantity * (prices[it.symbol] ?: it.averageCost) }
 
     fun equity(prices: Map<String, Double>): Double = cash + marketValue(prices)
+
+    /** The newest finished week whose result hasn't been shown yet. */
+    val unseenResult: LeagueResult? get() = leagueHistory.lastOrNull()?.takeIf { it.week > lastSeenResultWeek }
 }
 
 /** An archived run, shown in the trader's career history. */

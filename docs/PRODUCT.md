@@ -46,6 +46,8 @@ Material 3 Expressive UI.
 11. Keep **all-time top performers** easy to see alongside the leagues.
 12. Copy looked broken when it disappeared. **Always show Copy, and explain when it's unavailable**
     (locked league, or a sell of a stock you don't own).
+13. **Weekly results:** a notification when the market closes on Friday, and a beautiful,
+    expressive **full-screen result** on the next app entry, whatever the entry point.
 
 ## Game rules (summary)
 
@@ -86,6 +88,7 @@ Details and exact numbers are in the README ("Game rules", "The risk/reward scor
 | Search | All ≈4,400 listed US stocks bundled; punctuation-insensitive matching (tested). |
 | Free delayed prices (Stooq) | Implemented with per-stock simulated fallback; tested against a mock server. **Unverified against the real service**: this environment can't reach stooq.com, so check on a device. |
 | Real-time market data (Alpaca) | Implemented and tested against a mock server; **needs a real key check on device.** |
+| Weekly result notification | Android: WorkManager job after Friday's close, built but **not yet seen firing on a device**. iOS: repeating local notification, unbuilt. |
 | Online league (Firebase) | Implemented and verified end-to-end on the emulators; **needs the owner's Firebase project config** (`FIREBASE_API_KEY`, `FIREBASE_DATABASE_URL`). |
 
 ## Open questions / next steps

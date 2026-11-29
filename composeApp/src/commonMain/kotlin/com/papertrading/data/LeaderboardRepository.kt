@@ -257,7 +257,7 @@ class LeaderboardRepository(
         val final = buildGroup(account, ai, market.quotes.value, humans, settleWeek, league, now = weekEnd)
         final.me?.let { me ->
             val outcome = LeagueRules.outcome(me.rank, final.size, league, me.weekly.eligible)
-            results += LeagueResult(settleWeek, league, me.rank, final.size, me.weekly.points, outcome)
+            results += LeagueResult(settleWeek, league, me.rank, final.size, me.weekly.points, outcome, me.weekly.weeklyReturn)
             league = LeagueRules.next(league, outcome)
         }
         // Weeks missed entirely: inactive, so last in the group.

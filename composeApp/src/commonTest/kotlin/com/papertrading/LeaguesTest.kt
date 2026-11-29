@@ -1,7 +1,12 @@
 package com.papertrading
 
 import com.papertrading.data.CompetitorGenerator
+import com.papertrading.domain.Account
+import com.papertrading.domain.Avatar
 import com.papertrading.domain.GroupMember
+import com.papertrading.domain.LeagueResult
+import com.papertrading.domain.TraderProfile
+import com.papertrading.domain.WeeklyResultCopy
 import com.papertrading.domain.LeagueCalendar
 import com.papertrading.domain.LeagueRules
 import com.papertrading.domain.LeagueStandings
@@ -14,6 +19,7 @@ import com.papertrading.domain.WeeklyScoring
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LeaguesTest {
@@ -107,5 +113,28 @@ class LeaguesTest {
             rival.account.trades.count { it.side == TradeSide.SELL && LeagueCalendar.weekOf(it.timestamp) == week } >= LeagueRules.MIN_WEEKLY_TRADES
         }
         assertTrue(activeThisWeek > later.size / 3, "active=$activeThisWeek")
+    }
+
+    @Test
+    fun unseenResultIsTheLatestWeekNotYetShown() {
+        val base = Account(TraderProfile("u", "Test", "test", Avatar("🦊", 0, 0f), createdAt = 0), 10_000.0, 10_000.0)
+        assertNull(base.unseenResult, "no history, nothing to show")
+        val w1 = LeagueResult(10, Tier.BRONZE, 2, 30, 700, WeekOutcome.PROMOTED, 0.04)
+        val w2 = LeagueResult(11, Tier.SILVER, 15, 30, 400, WeekOutcome.STAYED)
+        val account = base.copy(leagueHistory = listOf(w1, w2))
+        assertEquals(w2, account.unseenResult, "the newest settled week is shown")
+        assertNull(account.copy(lastSeenResultWeek = 11).unseenResult, "dismissed results stay dismissed")
+        assertEquals(w2, account.copy(lastSeenResultWeek = 10).unseenResult)
+    }
+
+    @Test
+    fun weeklyResultCopyMatchesTheOutcome() {
+        val promoted = LeagueResult(1, Tier.SILVER, 1, 30, 820, WeekOutcome.PROMOTED)
+        assertEquals("Promoted!", WeeklyResultCopy.headline(promoted))
+        assertTrue("Gold League" in WeeklyResultCopy.notificationTitle(promoted))
+        assertTrue("#1 of 30" in WeeklyResultCopy.summary(promoted))
+        val missed = LeagueResult(1, Tier.SILVER, 30, 30, 0, WeekOutcome.STAYED)
+        assertEquals("Week missed", WeeklyResultCopy.headline(missed))
+        assertTrue("weren't scored" in WeeklyResultCopy.summary(missed))
     }
 }

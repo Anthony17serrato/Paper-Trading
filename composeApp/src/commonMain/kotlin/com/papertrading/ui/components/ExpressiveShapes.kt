@@ -149,3 +149,11 @@ fun MorphingBlob(
         content()
     }
 }
+
+/** A shape morphing from [start] to [end] at [progress] (0..1, may overshoot slightly with springs). */
+@Composable
+fun rememberMorphShape(start: RoundedPolygon, end: RoundedPolygon, progress: Float): Shape {
+    val morph = remember(start, end) { Morph(start, end) }
+    val bounds = remember(start, end) { unionBounds(start, end) }
+    return MorphShape(morph, progress.coerceIn(0f, 1f), bounds)
+}

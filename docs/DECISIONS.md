@@ -136,3 +136,16 @@ A hidden Copy button looked like a bug. Copy now always shows (except on your ow
 blocked, it's disabled and labelled: a lock and the unlocking league for locked stocks, "Not held"
 for sells of stocks you don't own, "Run over" when busted.
 
+### 16. Weekly results: Friday notification + state-driven full-screen reveal
+The owner wanted a notification at Friday's close and a full-screen result on the next entry,
+whatever the entry point.
+- **State, not events:** the screen shows while `Account.unseenResult` is set (persisted
+  `lastSeenResultWeek`). A one-shot event would be lost if the week settled in the background or
+  the process died, and a notification tap, launcher or resume would each need their own wiring.
+  It replaces the old `WeekFinished` dialog.
+- **Android notification:** a WorkManager one-off job 2 minutes after the close (no exact-alarm
+  permission needed; a few minutes of drift is fine). It boots the app graph, waits for the same
+  rollover the UI uses, and posts the real outcome. It then queues the next Friday.
+- **iOS notification:** iOS doesn't run apps at a chosen time, so it's a repeating local
+  notification with generic text. The real result is on the full screen.
+

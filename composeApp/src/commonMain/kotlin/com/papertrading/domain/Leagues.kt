@@ -30,8 +30,31 @@ data class LeagueResult(
     val groupSize: Int,
     val weeklyScore: Int,
     val outcome: WeekOutcome,
+    val weeklyReturn: Double = 0.0,
 ) {
     val newLeague: Tier get() = LeagueRules.next(league, outcome)
+}
+
+/** Shared wording for a finished week (notification and result screen). */
+object WeeklyResultCopy {
+    fun headline(result: LeagueResult): String = when (result.outcome) {
+        WeekOutcome.PROMOTED -> "Promoted!"
+        WeekOutcome.DEMOTED -> "Demoted"
+        WeekOutcome.STAYED -> if (result.weeklyScore > 0) "You held your ground" else "Week missed"
+    }
+
+    fun notificationTitle(result: LeagueResult): String = when (result.outcome) {
+        WeekOutcome.PROMOTED -> "You're moving up to the ${result.newLeague.leagueName} 🎉"
+        WeekOutcome.DEMOTED -> "You dropped to the ${result.newLeague.leagueName}"
+        WeekOutcome.STAYED -> "Your league week is over"
+    }
+
+    fun summary(result: LeagueResult): String =
+        if (result.weeklyScore > 0) {
+            "You finished #${result.rank} of ${result.groupSize} with ${result.weeklyScore} points."
+        } else {
+            "You didn't close ${LeagueRules.MIN_WEEKLY_TRADES} trades, so you weren't scored."
+        }
 }
 
 /** Duolingo-style weekly leagues: groups of similar players, top move up, bottom move down. */

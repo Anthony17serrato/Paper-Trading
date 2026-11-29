@@ -17,7 +17,7 @@ import com.papertrading.domain.Progression
 import com.papertrading.domain.RiskAppetite
 import com.papertrading.domain.Tier
 import com.papertrading.domain.TradeSide
-import com.papertrading.ui.game.GameEventDialog
+import com.papertrading.ui.game.WeeklyResultScreen
 import com.papertrading.ui.theme.PaperTradingTheme
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
@@ -112,19 +112,18 @@ class Screenshots {
         scene.save("league-browse", t)
         scene.close()
 
-        val dialog = ImageComposeScene(w, h, Density(density)) {
-            PaperTradingTheme {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-                    GameEventDialog(
-                        GameEvent.WeekFinished(LeagueResult(0, Tier.SILVER, 2, 30, 640, WeekOutcome.PROMOTED), Progression.powerFor(Tier.GOLD)),
-                        onDismiss = {},
-                        onStartNewRun = {},
-                    )
-                }
+        // Full-screen weekly results: promotion (mid-confetti), a hold and a demotion, plus a tablet.
+        fun result(name: String, r: LeagueResult, width: Int = w, height: Int = h, settled: Int = 1) {
+            val scene = ImageComposeScene(width, height, Density(density)) {
+                PaperTradingTheme { WeeklyResultScreen(r, weeksSettled = settled, onContinue = {}, onViewLeague = {}) }
             }
+            scene.save(name, scene.frames(0, 3200))
+            scene.close()
         }
-        dialog.save("promotion", dialog.frames(0, 1500))
-        dialog.close()
+        result("result-promoted", LeagueResult(0, Tier.SILVER, 2, 30, 640, WeekOutcome.PROMOTED, 0.063))
+        result("result-stayed", LeagueResult(0, Tier.GOLD, 14, 30, 410, WeekOutcome.STAYED, 0.008), settled = 2)
+        result("result-demoted", LeagueResult(0, Tier.PLATINUM, 28, 30, 120, WeekOutcome.DEMOTED, -0.041))
+        result("result-promoted-tablet", LeagueResult(0, Tier.GOLD, 1, 30, 910, WeekOutcome.PROMOTED, 0.11), width = (1280 * density).toInt(), height = (800 * density).toInt())
         state.deleteRecursively()
     }
 }

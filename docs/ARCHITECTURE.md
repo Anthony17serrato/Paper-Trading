@@ -5,7 +5,7 @@
 | Module | Role |
 | --- | --- |
 | `composeApp` | Kotlin Multiplatform library with all shared logic and UI. Targets: `android` (via `com.android.kotlin.multiplatform.library`), `iosArm64`, `iosSimulatorArm64` (static framework `ComposeApp`), `jvm("desktop")` for preview and tests. |
-| `androidApp` | Android application: `MainActivity` (edge-to-edge, hosts `App`), manifest (INTERNET), resources and launcher icon. |
+| `androidApp` | Android application: `MainActivity` (edge-to-edge, hosts `App`, asks for notifications), `WeeklyResultNotifier`/`WeeklyResultWorker`, manifest (INTERNET, POST_NOTIFICATIONS), resources and launcher icon. |
 | `iosApp` | Xcode project: SwiftUI `ContentView` hosting `MainViewControllerKt.MainViewController()`. |
 
 ## Layers
@@ -62,6 +62,14 @@ rebuilds the final group for the account's week: AI regenerated at the week's en
 fetched for that week, and your trades in the window. It ranks the group, then applies the outcome
 (`TradingRepository.completeWeeks`), which emits `GameEvent.WeekFinished`.
 
+**Weekly result.** `Account.unseenResult` is the newest `leagueHistory` entry after
+`lastSeenResultWeek`. While it is set, `App` overlays `WeeklyResultScreen` on everything, so it
+appears on any entry (launcher, notification, resume, after process death). Dismissing calls
+`markResultSeen`. Android: `WeeklyResultWorker` (WorkManager, `androidApp`) runs 2 minutes after
+the close, waits for the rollover via `AppGraph.awaitUnseenWeeklyResult`, posts the result and
+queues next Friday. iOS: a repeating `UNCalendarNotificationTrigger` (Friday 21:02 UTC) with
+generic text.
+
 **Online.** Device A's `PUT /players/{uid}` reaches device B's SSE stream (`put`/`patch` events
 applied by `JsonTree`). That updates `OnlineLeague.players` (re-rank) and emits `newTrades` (feed).
 
@@ -70,7 +78,7 @@ applied by `JsonTree`). That updates `OnlineLeague.players` (re-rank) and emits 
 ```
 version, account { profile, startingBalance, cash, positions[], trades[], equityHistory[],
                    runNumber, runStartedAt, league, leagueWeek, weekStartEquity, peakTier,
-                   leagueHistory[LeagueResult], busted, pastRuns[RunSummary] },
+                   leagueHistory[LeagueResult], lastSeenResultWeek, busted, pastRuns[RunSummary] },
 settings { dynamicColor, themeMode, alpacaKeyId, alpacaSecret, watchlist[] },
 retiredAiIds[], firebaseSession { uid, refreshToken }
 ```

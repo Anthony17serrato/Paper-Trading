@@ -270,6 +270,11 @@ class TradingRepository(
         results.lastOrNull()?.let { _gameEvents.tryEmit(GameEvent.WeekFinished(it, Progression.powerFor(account.league))) }
     }
 
+    /** Records that the result screen for [week] (and anything older) has been shown. */
+    fun markResultSeen(week: Long) {
+        state.update { s -> s?.copy(account = s.account?.let { it.copy(lastSeenResultWeek = maxOf(it.lastSeenResultWeek, week)) }) }
+    }
+
     /** Clears the last game event so it isn't shown again (the flow replays one event). */
     fun acknowledgeGameEvent() {
         _gameEvents.resetReplayCache()

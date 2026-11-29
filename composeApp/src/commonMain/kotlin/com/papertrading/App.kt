@@ -38,6 +38,9 @@ import com.papertrading.data.SessionState
 import com.papertrading.domain.Account
 import com.papertrading.ui.leaderboard.LeagueScreen
 import com.papertrading.ui.game.GameEventDialog
+import com.papertrading.ui.game.WeeklyResultScreen
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.AnimatedVisibility
 import com.papertrading.ui.home.HomeScreen
 import com.papertrading.ui.markets.MarketsScreen
 import com.papertrading.ui.markets.TicketRequest
@@ -93,7 +96,12 @@ private fun MainScaffold(graph: AppGraph, account: Account) {
     var selectedTraderId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingTicket by remember { mutableStateOf<TicketRequest?>(null) }
     var gameEvent by remember { mutableStateOf<GameEvent?>(null) }
-    LaunchedEffect(graph) { graph.trading.gameEvents.collect { gameEvent = it } }
+    LaunchedEffect(graph) {
+        graph.trading.gameEvents.collect { event ->
+            // Week results get the full-screen treatment below, driven by persisted state.
+            if (event is GameEvent.WeekFinished) graph.trading.acknowledgeGameEvent() else gameEvent = event
+        }
+    }
     gameEvent?.let { event ->
         GameEventDialog(
             event = event,
@@ -122,6 +130,11 @@ private fun MainScaffold(graph: AppGraph, account: Account) {
     }
 
     val motion = MaterialTheme.motionScheme
+    // An unseen weekly result covers the whole app on the next entry, however the app was opened
+    // (launcher, notification or resume). It is state-driven, so it survives process death.
+    val unseenResult = account.unseenResult
+    val weeksSettled = account.leagueHistory.count { it.week > account.lastSeenResultWeek }
+    Box(Modifier.fillMaxSize()) {
     NavigationSuiteScaffold(
         navigationItems = {
             Destination.entries.forEach { item ->
@@ -178,5 +191,28 @@ private fun MainScaffold(graph: AppGraph, account: Account) {
                 )
             }
         }
+    }
+    AnimatedVisibility(
+        visible = unseenResult != null,
+        enter = fadeIn(motion.slowEffectsSpec()) + scaleIn(motion.slowSpatialSpec(), initialScale = 1.08f),
+        exit = fadeOut(motion.defaultEffectsSpec()) + scaleOut(motion.defaultSpatialSpec(), targetScale = 0.94f),
+    ) {
+        // Keep the last result while the exit animation runs.
+        var shown by remember { mutableStateOf(unseenResult) }
+        if (unseenResult != null) shown = unseenResult
+        shown?.let { result ->
+            WeeklyResultScreen(
+                result = result,
+                weeksSettled = weeksSettled.coerceAtLeast(1),
+                onContinue = { graph.trading.markResultSeen(result.week) },
+                onViewLeague = {
+                    graph.trading.markResultSeen(result.week)
+                    showProfile = false
+                    selectedTraderId = null
+                    destination = Destination.LEAGUE
+                },
+            )
+        }
+    }
     }
 }

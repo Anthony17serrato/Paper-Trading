@@ -117,58 +117,8 @@ fun nextUnlockSummary(current: TradingPower, next: TradingPower): String = build
 fun GameEventDialog(event: GameEvent, onDismiss: () -> Unit, onStartNewRun: () -> Unit) {
     val dark = AppTheme.isDark
     when (event) {
-        is GameEvent.WeekFinished -> {
-            val r = event.result
-            val newLeague = r.newLeague
-            AlertDialog(
-                onDismissRequest = onDismiss,
-                icon = {
-                    MorphingBlob(
-                        start = AppShapes.tier(newLeague),
-                        end = AppShapes.tier(newLeague.next ?: Tier.LEGEND),
-                        color = newLeague.containerColor(dark),
-                        modifier = Modifier.size(96.dp),
-                    ) { TierBadge(newLeague, size = 56.dp) }
-                },
-                title = {
-                    Text(
-                        when (r.outcome) {
-                            WeekOutcome.PROMOTED -> "Promoted to the ${newLeague.leagueName}!"
-                            WeekOutcome.DEMOTED -> "Moved down to the ${newLeague.leagueName}"
-                            WeekOutcome.STAYED -> "You stayed in the ${newLeague.leagueName}"
-                        },
-                        textAlign = TextAlign.Center,
-                    )
-                },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            if (r.weeklyScore > 0) "You finished #${r.rank} of ${r.groupSize} last week with ${r.weeklyScore} points."
-                            else "You didn't close ${LeagueRules.MIN_WEEKLY_TRADES} trades last week, so you weren't scored.",
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        when (r.outcome) {
-                            WeekOutcome.PROMOTED -> {
-                                Text("Your trading power just grew:", style = MaterialTheme.typography.bodyLarge)
-                                PerksList(event.power, Progression.powerFor(r.league))
-                            }
-                            WeekOutcome.DEMOTED -> {
-                                Text("Your trading power is now:", style = MaterialTheme.typography.bodyLarge)
-                                PerksList(event.power)
-                            }
-                            WeekOutcome.STAYED -> Text(
-                                "A new week has started. Finish in the top ${LeagueRules.PROMOTED_PER_GROUP} to move up.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Let's trade") }
-                },
-            )
-        }
+        // Shown full screen by WeeklyResultScreen instead.
+        is GameEvent.WeekFinished -> Unit
 
         is GameEvent.MarginCall -> AlertDialog(
             onDismissRequest = onDismiss,
