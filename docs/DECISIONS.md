@@ -165,6 +165,7 @@ cutting labels. The rules now:
   that shrinks until nothing overflows *and* every line ends on a word boundary. Compose's own
   step-based auto-size accepts mid-word breaks as a fit.
 - **Stack at large text:** at font scale ≥ 1.3, side-by-side rows stack (the ticket header, summary
-  rows, Copy under the trade, three-up stat tiles) and the market list drops its sparklines.
+  rows, Copy under the trade, three-up stat tiles, onboarding's risk options) and the market list
+  drops its sparklines.
 - **Buttons grow:** minimum heights, not fixed heights.
 

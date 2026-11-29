@@ -1,5 +1,7 @@
 package com.papertrading.ui.onboarding
 
+import androidx.compose.ui.unit.em
+import com.papertrading.ui.components.fitting
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -105,7 +107,7 @@ fun OnboardingScreen(takenHandles: Set<String>, onCreate: CreateProfile) {
                 modifier.verticalScroll(rememberScrollState()).imePadding().padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                if (!wide) Hero(avatar, Modifier.fillMaxWidth().height(300.dp))
+                if (!wide) Hero(avatar, Modifier.fillMaxWidth().heightIn(min = 300.dp))
 
                 Text("Create your trader profile", style = MaterialTheme.typography.headlineMedium)
 
@@ -192,6 +194,8 @@ fun OnboardingScreen(takenHandles: Set<String>, onCreate: CreateProfile) {
                     label = { it.label },
                     modifier = Modifier.fillMaxWidth(),
                     showCheck = false,
+                    // "Conservative" / "Aggressive" can't sit three across at large text sizes.
+                    stackWhenLargeText = true,
                 )
 
                 Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -253,7 +257,10 @@ private fun Hero(avatar: Avatar, modifier: Modifier) {
             Spacer(Modifier.height(20.dp))
             Text(
                 "Paper Trading League",
-                style = MaterialTheme.typography.headlineLarge,
+                // em line height tightens with the text when it auto-sizes down on small, large-text screens.
+                style = MaterialTheme.typography.headlineLarge.copy(lineHeight = 1.2.em),
+                maxLines = 3,
+                autoSize = fitting(MaterialTheme.typography.headlineLarge, minScale = 0.6f),
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 textAlign = TextAlign.Center,
             )

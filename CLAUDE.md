@@ -31,7 +31,7 @@ Firebase (free Spark plan).
 # Headless screenshots of the real app → composeApp/build/screenshots/*.png
 SCREENSHOTS=1 ./gradlew --no-daemon :composeApp:desktopTest --tests '*Screenshots*'
 
-# Typography matrix: main screens at 320–1280dp, 1–3× density, 0.85–2× font scale (Android 14 non-linear
+# Typography matrix: onboarding and the main screens at 320–1280dp, 1–3× density, 0.85–2× font scale (Android 14 non-linear
 # curve) → composeApp/build/typography/<config>/*.png
 TYPOGRAPHY=1 ./gradlew --no-daemon :composeApp:desktopTest --tests '*TypographyMatrix*'
 

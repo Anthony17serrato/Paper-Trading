@@ -1,5 +1,7 @@
 package com.papertrading.ui.components
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.animation.AnimatedVisibility
@@ -39,18 +41,23 @@ fun <T> ConnectedToggleGroup(
     modifier: Modifier = Modifier,
     showCheck: Boolean = true,
     colors: ToggleButtonColors = ToggleButtonDefaults.toggleButtonColors(),
+    /** Lay the options out one per row at large text sizes, for labels too long to sit side by side. */
+    stackWhenLargeText: Boolean = false,
 ) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+    val stacked = stackWhenLargeText && isLargeText()
+    val arrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+    val buttons: @Composable (Modifier) -> Unit = { itemModifier ->
         options.forEachIndexed { index, option ->
             val checked = option == selected
             ToggleButton(
                 checked = checked,
                 onCheckedChange = { onSelect(option) },
-                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+                modifier = itemModifier.semantics { role = Role.RadioButton },
                 colors = colors,
-                shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                shapes = when {
+                    stacked -> ToggleButtonDefaults.shapes()
+                    index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    index == options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
             ) {
@@ -70,5 +77,10 @@ fun <T> ConnectedToggleGroup(
                 )
             }
         }
+    }
+    if (stacked) {
+        Column(modifier, verticalArrangement = arrangement) { buttons(Modifier.fillMaxWidth()) }
+    } else {
+        Row(modifier, horizontalArrangement = arrangement) { buttons(Modifier.weight(1f)) }
     }
 }

@@ -27,6 +27,7 @@ import com.papertrading.ui.live.copyState
 import com.papertrading.ui.markets.MarketsScreen
 import com.papertrading.ui.markets.TicketRequest
 import com.papertrading.ui.profile.ProfileScreen
+import com.papertrading.ui.onboarding.OnboardingScreen
 import com.papertrading.ui.theme.PaperTradingTheme
 import com.papertrading.util.nowMillis
 import org.jetbrains.skia.EncodedImageFormat
@@ -56,9 +57,9 @@ class TypographyMatrix {
         Config("tablet-1280dp-1.5x", 1280, 800, 1.5f, 1.5f),
     )
 
-    private fun shot(config: Config, name: String, ms: Long = 1500, content: @Composable () -> Unit) {
+    private fun shot(config: Config, name: String, ms: Long = 1500, heightDp: Int = config.heightDp, content: @Composable () -> Unit) {
         val w = (config.widthDp * config.density).toInt()
-        val h = (config.heightDp * config.density).toInt()
+        val h = (heightDp * config.density).toInt()
         val scene = ImageComposeScene(w, h, AndroidFontDensity(config.density, config.fontScale), content = content)
         var t = 0L
         val end = ms * 1_000_000
@@ -104,6 +105,9 @@ class TypographyMatrix {
         val account = (graph.trading.session.value as SessionState.Active).account
 
         configs.forEach { c ->
+            // Onboarding: the first screen, and the whole scrolling form in one tall frame.
+            shot(c, "0-onboarding") { Themed { OnboardingScreen(takenHandles = emptySet(), onCreate = { _, _, _, _, _ -> }) } }
+            shot(c, "0-onboarding-full", heightDp = 2600) { Themed { OnboardingScreen(takenHandles = emptySet(), onCreate = { _, _, _, _, _ -> }) } }
             shot(c, "1-home-shell") { App(graph, debug = PlatformDebug()) }
             shot(c, "2-profile") { Themed { ProfileScreen(graph, graph.trading.account.value ?: account, onBack = {}) } }
             shot(c, "3-trade") { Themed { MarketsScreen(graph, account, selectedSymbol = null, onSelect = {}) } }
