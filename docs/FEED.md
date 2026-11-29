@@ -1,0 +1,86 @@
+# Market + AI feed
+
+Prices and the AI league reach the app as static JSON on GitHub Pages, published by a scheduled
+job in the public `paper-league-data` repository (source: [`tools/feed`](../tools/feed)). See
+DECISIONS #22 for why. Everything here is public data. The Alpaca key lives only in that repo's
+Actions secrets.
+
+Base URL: `AppConfig.FEED_BASE_URL` (default `https://anthony17serrato.github.io/paper-league-data`).
+
+## Cadence
+
+The job runs every 15 minutes while the US market is open (plus one run after the close). Each run
+covers one **window** `[windowStart, windowEnd)` that ends at the latest complete minute. GitHub may
+start runs late, so the app treats the window bounds in the files as the truth, not the clock.
+
+## Files
+
+### `quotes.json`, every run
+
+```json
+{
+  "v": 1,
+  "asOf": 1795813200000,          // publish time (ms)
+  "windowStart": 1795812300000,
+  "windowEnd": 1795813200000,
+  "marketOpen": true,
+  "feed": "delayed_sip",          // Alpaca feed the prices came from
+  "q": { "AAPL": [229.84, 231.02, 230.10] }   // [price, previousClose, sessionOpen]
+}
+```
+
+### `bars/{SYMBOL}.json`, every run (symbols with prices)
+
+```json
+{ "asOf": 1795813200000,
+  "day":   [[1795793400000, 230.1], ...],    // 15-minute closes, latest session
+  "month": [[1793145600000, 226.4], ...] }   // daily closes, last ~30 sessions
+```
+
+Symbols containing `/` or `.` are written with `-` (e.g. `BRK.B` → `bars/BRK-B.json`).
+
+### `ai/{LEAGUE}.json`, every run (`BRONZE` … `LEGEND`)
+
+```json
+{
+  "v": 1, "asOf": ..., "windowStart": ..., "windowEnd": ...,
+  "traders": [{
+    "id": "ai-bronze-03", "name": "Ava Chen", "handle": "avachen12", "emoji": "🦊",
+    "shape": 3, "hue": 140.0, "bio": "...", "appetite": "BALANCED",
+    "base": { "at": 1790000000000, "cash": 10000.0, "positions": [["AAPL", 5, 221.3]] },
+    "trades": [["ai-bronze-03-118", 1795812960000, "AAPL", "BUY", 5, 229.71]],
+    "equity": [[1795750000000, 10312.4], ...]
+  }]
+}
+```
+
+- `trades`: `[id, timestamp, symbol, side, quantity, price]`. Every price is the real close of the
+  minute the trade is stamped with.
+- `base`: the account state before the first retained trade. The file keeps about 60 days of trades.
+  The app replays `trades` on top of `base` with the same `TradingEngine` as players, then scores it.
+- `equity`: end-of-day equity points (drawdown and the equity chart).
+- AI traders stay in their league. They only fill seats real players haven't taken (see below).
+
+### `state/ai.json`
+
+The job's own state (cash, positions, trades and RNG positions per trader). Each run reads the
+previously published copy back, so the job needs no database.
+
+## Trickle-in replay
+
+Trades for a window are published together, but the app reveals each one at
+
+```
+visibleAt = trade.timestamp + (asOf - windowStart)
+```
+
+So a window's trades play out one by one over the next window. Prices are 15-minute delayed too,
+so a trade's price matches the price shown at the moment it appears.
+
+## Seats: real players first
+
+A league-week's groups are computed the same way on every device:
+1. Real players in the league-week (from `leagueIndex`, including you) are sorted by `joinedAt`,
+   then uid, and chunked into groups of 30.
+2. Only the last group can have empty seats, and AI fill them in the league's published order.
+3. A real player joining mid-week takes a seat from the last AI.

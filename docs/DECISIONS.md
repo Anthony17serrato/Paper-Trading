@@ -204,3 +204,22 @@ league data.
 - Prices will not go through Firebase (they'll come from a static feed), keeping its quota for the
   league.
 
+### 22. Real prices and a real-price AI league from one free feed job
+The owner asked for real data and maximum free-ness, with no on-device fallbacks.
+- **One fetcher, many readers:** a scheduled GitHub Actions job (public `paper-league-data` repo, so
+  Actions minutes and Pages hosting are free) calls Alpaca a few dozen times per run, however many
+  people play. It publishes static JSON to GitHub Pages (~100 GB/month soft limit, no connection
+  cap). Prices never go through Firebase, which is kept for the league.
+- **The key stays secret:** the Alpaca key exists only in that repo's Actions secrets. Shipping it
+  in the app would expose it, and Firebase can't hide data the app can read.
+- **Every AI trade is real:** the job runs the AI league on real minute closes. Each trade is
+  stamped with the minute it used, and the first run backfills ~3 weeks on real 15-minute bars. The
+  app replays AI trades through its own `TradingEngine` and `ScoreEngine`, so AI and humans are
+  scored identically.
+- **Trickle-in:** a window's AI trades are revealed over the next window
+  (`visibleAt = ts + (asOf - windowStart)`), so the feed shows them one by one, in step with the
+  15-minute-delayed prices.
+- **Alternatives considered:** every phone calling a free API (exposes the key, and free tiers
+  allow ~200 calls/min in total); a Cloudflare Worker proxy (another vendor); Firebase Blaze with
+  Cloud Functions (needs a card on file). A Mac mini server can later run the same script on time.
+

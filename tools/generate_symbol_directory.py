@@ -81,6 +81,10 @@ def main():
         + ",\n".join("    " + literal(c) for c in chunks)
         + ",\n)\n"
     )
+    # The feed job publishes prices for exactly these symbols (plus the app's catalog).
+    catalog = set(re.findall(r'Stock\("([A-Z.]+)"', (ROOT / "composeApp/src/commonMain/kotlin/com/papertrading/data/StockCatalog.kt").read_text()))
+    symbols = sorted({line.split("|")[0] for line in lines} | catalog)
+    (ROOT / "tools/feed/symbols.txt").write_text("\n".join(symbols) + "\n")
     print(f"{len(lines)} symbols in {len(chunks)} chunks → {OUT.relative_to(ROOT)} ({OUT.stat().st_size // 1024} KB)")
 
 

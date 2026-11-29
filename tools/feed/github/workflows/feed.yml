@@ -1,0 +1,47 @@
+# Copied into the public paper-league-data repo as .github/workflows/feed.yml (see tools/feed/README.md).
+# Public repo: standard GitHub-hosted runners are free and unlimited, and Pages hosting is free.
+name: Publish feed
+
+on:
+  schedule:
+    # Every 15 minutes, off the busy :00 marks, across US market hours in both EST and EDT (UTC),
+    # Monday to Friday. Runs while the market is closed exit early without publishing.
+    - cron: "4,19,34,49 13-21 * * 1-5"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: feed
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: feed
+        env:
+          ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
+          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET }}
+          ALPACA_FEED: delayed_sip
+        run: >
+          python3 feed/feed.py --out site --symbols feed/symbols.txt
+          --state-url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/state/ai.json"
+      - if: steps.feed.outputs.published == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - if: steps.feed.outputs.published == 'true'
+        id: deploy
+        uses: actions/deploy-pages@v4
