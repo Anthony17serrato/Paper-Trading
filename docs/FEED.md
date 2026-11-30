@@ -66,6 +66,13 @@ Symbols containing `/` or `.` are written with `-` (e.g. `BRK.B` → `bars/BRK-B
 The job's own state (cash, positions, trades and RNG positions per trader). Each run reads the
 previously published copy back, so the job needs no database.
 
+## Every AI is scored
+
+The app scores a league week once a trader holds or has sold 3 positions in it. Every AI keeps at
+least 3 positions open (`MIN_POSITIONS`); one with fewer acts at once to rebuild its book. Cautious AI
+size their positions smaller rather than holding fewer, and every AI acts in at least
+`MIN_ACTIVITY` of windows, so none sits unscored or idle for days.
+
 ## Trickle-in replay
 
 Trades for a window are published together, but the app reveals each one at

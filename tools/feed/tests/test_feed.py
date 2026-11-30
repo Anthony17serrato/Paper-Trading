@@ -165,6 +165,18 @@ class FeedTest(unittest.TestCase):
         self.assertAlmostEqual(9_000.0, trader["base"]["cash"])
         self.assertEqual(1, len(trader["trades"]))
 
+    def test_every_ai_is_scored_each_week(self):
+        """Every AI holds or sold at least 3 positions in the last week, so none sits unscored."""
+        feed.run(FakeAlpaca(), self.out, None, NOW)
+        state = self.read("state/ai.json")
+        week_start = NOW - 7 * 24 * 3_600_000
+        for trader in state["traders"]:
+            sold = {t[2] for t in trader["trades"] if t[3] == "SELL" and t[1] >= week_start}
+            counted = len(sold) + len(trader["positions"])
+            self.assertGreaterEqual(counted, ai.MIN_POSITIONS, trader["id"])
+            recent = [t for t in trader["trades"] if t[1] >= week_start]
+            self.assertTrue(recent, f"{trader['id']} traded this week")
+
     def test_strong_leagues_have_more_skilled_ai(self):
         traders = ai.create_traders()
         mean = lambda league: sum(t["skill"] for t in traders if t["league"] == league) / ai.AI_PER_LEAGUE

@@ -11,6 +11,10 @@ AI_PER_LEAGUE = 29
 STARTING_BALANCE = 10_000.0
 RETAIN_MS = 60 * 24 * 3_600_000  # Trades kept in the published file (older ones fold into `base`).
 MAX_HOLD_MS = 3 * 24 * 3_600_000  # Positions are closed after ~3 days whatever the P&L.
+# The app scores a week once a trader holds or has sold 3 positions in it. Every AI keeps at least
+# this many open, so none sits unscored, however cautious: cautious ones just size them smaller.
+MIN_POSITIONS = 3
+MIN_ACTIVITY = 0.12  # Floor on the chance of acting in a window, so every AI trades most days.
 
 # Liquid names the AI trade (a subset of the app's catalog, all with plenty of minute bars).
 UNIVERSE = [
@@ -145,8 +149,10 @@ def step(trader, window_start, minute_bars, prices):
         return []
     made = []
     actions = sorted(rnd.sample(minutes, k=min(len(minutes), 2)))
+    activity = max(trader["activity"], MIN_ACTIVITY)
     for ts in actions:
-        if rnd.random() > trader["activity"] * 2:
+        # Below the minimum number of positions an AI always acts, to build its book back up.
+        if len(trader["positions"]) >= MIN_POSITIONS and rnd.random() > activity * 2:
             continue
         close_at = {s: c for s, rows in minute_bars.items() for t, c in rows if t == ts}
         trade = _decide(trader, rnd, ts, close_at, minute_bars)
@@ -168,8 +174,9 @@ def _decide(trader, rnd, ts, close_at, minute_bars):
         stop = (0.008 + risk * 0.01) if disciplined else (0.02 + risk * 0.04)
         if pnl >= take or pnl <= -stop or ts - opened > MAX_HOLD_MS:
             return _execute(trader, ts, symbol, "SELL", quantity, price)
-    # 2) Maybe open a new position.
-    if len(trader["positions"]) >= 1 + int(risk * 3) or rnd.random() > 0.55 + risk * 0.4:
+    # 2) Open a new position: always while below the minimum, else maybe (riskier AI hold more).
+    held = len(trader["positions"])
+    if held >= MIN_POSITIONS + int(risk * 3) or (held >= MIN_POSITIONS and rnd.random() > 0.55 + risk * 0.4):
         return None
     candidates = [s for s in close_at if s not in trader["positions"]]
     if not candidates:
@@ -185,7 +192,8 @@ def _decide(trader, rnd, ts, close_at, minute_bars):
         pick = candidates[0]
     price = close_at[pick]
     total = trader["cash"] + sum(q * close_at.get(s, c) for s, (q, c, _) in trader["positions"].items())
-    fraction = (0.05 + risk * 0.45) * (0.6 + 0.8 * rnd.random())
+    # Cautious AI spread smaller positions; aggressive ones concentrate.
+    fraction = (0.05 + risk * 0.30) * (0.6 + 0.8 * rnd.random())
     quantity = int(min(total * fraction, trader["cash"] * 0.98) / price)
     return _execute(trader, ts, pick, "BUY", quantity, price) if quantity >= 1 else None
 
