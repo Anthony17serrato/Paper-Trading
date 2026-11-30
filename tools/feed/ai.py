@@ -27,10 +27,10 @@ MIN_ACTIVITY = 0.12  # Floor on the chance of acting in a window, so every AI tr
 # Bronze AI are easy to beat and Legend AI are hard to. Edge comes from the rest of the window
 # being processed (at most ~15 minutes ahead): players see AI trades 15+ minutes later, so it
 # can't be copied.
-LEAGUE_SKILL = {"BRONZE": -0.75, "SILVER": -0.4, "GOLD": -0.05, "PLATINUM": 0.3, "DIAMOND": 0.55, "LEGEND": 0.8}
+LEAGUE_SKILL = {"BRONZE": -1.0, "SILVER": -0.4, "GOLD": -0.05, "PLATINUM": 0.3, "DIAMOND": 0.55, "LEGEND": 0.8}
 SKILL_SPREAD = 0.15
 # Position size multiplier: weaker AI over-bet (which the score counts as risk).
-LEAGUE_SIZING = {"BRONZE": 1.7, "SILVER": 1.4, "GOLD": 1.1, "PLATINUM": 0.9, "DIAMOND": 0.75, "LEGEND": 0.6}
+LEAGUE_SIZING = {"BRONZE": 2.2, "SILVER": 1.4, "GOLD": 1.1, "PLATINUM": 0.9, "DIAMOND": 0.75, "LEGEND": 0.6}
 
 
 def skill_of(trader):
