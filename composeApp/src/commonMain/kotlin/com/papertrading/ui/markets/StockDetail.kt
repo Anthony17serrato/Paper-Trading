@@ -97,7 +97,7 @@ fun StockDetail(
     val scope = rememberCoroutineScope()
     // Prices are 15-minute delayed: today's 15-minute closes, or a month of daily closes.
     val ranges = ChartRange.entries
-    var range by rememberSaveable { mutableStateOf(ChartRange.DAY) }
+    var range by rememberSaveable { mutableStateOf(ChartRange.MONTH) }
     val analytics = LocalAnalytics.current
     LaunchedEffect(quote.symbol) {
         graph.market.focus(quote.symbol)
