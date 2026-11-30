@@ -13,8 +13,8 @@ say() { printf '\n\033[1;32m▶ %s\033[0m\n' "$*"; }
 ask() { printf '\n\033[1;33m%s\033[0m\n' "$*"; read -r -p "Press Enter when done… " _; }
 
 if ! command -v firebase >/dev/null; then
-  say "Installing the Firebase CLI"
-  npm install -g firebase-tools
+  say "Installing the Firebase CLI (standalone, no Node needed; asks for your Mac password)"
+  curl -sL https://firebase.tools | bash
 fi
 
 say "Signing in to Firebase (a browser window opens)"
@@ -77,6 +77,7 @@ FIREBASE_ANDROID_APP_ID=$APP_ID
 FIREBASE_DATABASE_URL=$DB_URL
 PROPS
 cat firebase.properties
+command -v gh >/dev/null && gh auth setup-git 2>/dev/null || true
 git pull -q --rebase origin main
 git add firebase.properties
 git commit -q -m "Add the Firebase project config" -m "Written by tools/firebase_setup.sh."
