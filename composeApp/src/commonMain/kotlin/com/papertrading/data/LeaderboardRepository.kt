@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -162,13 +163,12 @@ class LeaderboardRepository(
         .stateIn(scope, SharingStarted.Eagerly, null)
 
     private val _feed = MutableStateFlow<List<FeedItem>>(emptyList())
+    private var feedFor: Pair<Tier, Long>? = null
 
     /** Most recent trades in your league, newest first. */
     val feed: StateFlow<List<FeedItem>> = _feed.asStateFlow()
 
     init {
-        // A new league means a new feed.
-        scope.launch { myLeague.collect { _feed.value = emptyList() } }
         // Keep retired AI out of the feed.
         scope.launch {
             trading.retiredAiIds.collect { retired ->
@@ -191,6 +191,21 @@ class LeaderboardRepository(
                 delay(WEEK_CHECK_MILLIS)
             }
         }
+        // History: trades the group made before the app opened (the streams below only add new ones).
+        scope.launch {
+            myGroup.filterNotNull()
+                .map { group -> group to group.members.sumOf { it.trades.size } }
+                .distinctUntilChanged { a, b -> a.first.league == b.first.league && a.first.week == b.first.week && a.second == b.second && a.first.members.size == b.first.members.size }
+                .collect { (group, _) ->
+                    // A new league or week means a new feed.
+                    val key = group.league to group.week
+                    if (key != feedFor) {
+                        feedFor = key
+                        _feed.value = emptyList()
+                    }
+                    addToFeed(history(group))
+                }
+        }
         scope.launch {
             merge(ai.events, trading.tradeEvents).collect { event ->
                 // Only trades by members of the player's own group reach their feed.
@@ -198,8 +213,7 @@ class LeaderboardRepository(
                 val entry = group?.members?.firstOrNull { it.profile.id == event.traderId }
                     ?: entries.value.firstOrNull { it.profile.id == event.traderId && it.isCurrentUser }
                     ?: return@collect
-                val item = FeedItem(event.trade, entry.profile, entry.rank, entry.league, entry.score.rating, entry.isCurrentUser, event.shownAt)
-                _feed.update { (listOf(item) + it).take(MAX_FEED_ITEMS) }
+                addToFeed(listOf(FeedItem(event.trade, entry.profile, entry.rank, entry.league, entry.score.rating, entry.isCurrentUser, event.shownAt)))
             }
         }
         // Real players' trades in this league.
@@ -208,11 +222,31 @@ class LeaderboardRepository(
                 val entry = myGroup.value?.members?.firstOrNull { it.profile.id == uid }
                     ?: online.leaguePlayers.value[uid]?.let { toEntry(uid, it) }
                     ?: return@collect
-                val item = FeedItem(remote.toTrade(), entry.profile, entry.rank, entry.league, entry.score.rating, isCurrentUser = false)
-                _feed.update { feed -> (listOf(item) + feed).sortedByDescending { it.shownAt }.take(MAX_FEED_ITEMS) }
+                addToFeed(listOf(FeedItem(remote.toTrade(), entry.profile, entry.rank, entry.league, entry.score.rating, isCurrentUser = false)))
             }
         }
         startPublishing()
+    }
+
+    /** Adds [items] the feed doesn't have yet (by trader and trade), newest first. */
+    private fun addToFeed(items: List<FeedItem>) {
+        if (items.isEmpty()) return
+        _feed.update { feed ->
+            val have = feed.mapTo(HashSet()) { it.profile.id to it.trade.id }
+            val added = items.filter { (it.profile.id to it.trade.id) !in have }
+            if (added.isEmpty()) feed else (added + feed).sortedByDescending { it.shownAt }.take(MAX_FEED_ITEMS)
+        }
+    }
+
+    /** The group's trades from the last [FEED_HISTORY_MILLIS], stamped with each trader's current rank. */
+    private fun history(group: LeagueGroup): List<FeedItem> {
+        val since = clock() - FEED_HISTORY_MILLIS
+        return group.members.flatMap { m ->
+            m.trades.filter { it.timestamp >= since }.map { trade ->
+                val shownAt = if (m.profile.isAi) ai.shownAt(group.league, trade.timestamp) else trade.timestamp
+                FeedItem(trade, m.profile, m.rank, m.league, m.score.rating, m.isCurrentUser, shownAt)
+            }
+        }
     }
 
     /** A snapshot of any league's group this week (for browsing), refreshed while collected. */
@@ -499,6 +533,7 @@ class LeaderboardRepository(
         private const val BROWSE_REFRESH_MILLIS = 15_000L
         private const val WEEK_CHECK_MILLIS = 30_000L
         private const val MAX_FEED_ITEMS = 200
+        private const val FEED_HISTORY_MILLIS = 7 * 24 * 3_600_000L
         /** Missed weeks settled at most (beyond this, the player simply resumes). */
         private const val MAX_SETTLED_WEEKS = 8
         /** This device's seat id before it has a Firebase uid (offline league). */

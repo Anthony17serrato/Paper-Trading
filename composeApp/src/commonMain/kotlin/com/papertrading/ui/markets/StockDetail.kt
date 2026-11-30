@@ -295,7 +295,7 @@ fun StockDetail(
                     Spacer(Modifier.height(4.dp))
                     if (symbolFeed.isEmpty()) {
                         Text(
-                            "No one has traded ${quote.symbol} this session yet.",
+                            "No one in your league has traded ${quote.symbol} in the past week.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(8.dp),

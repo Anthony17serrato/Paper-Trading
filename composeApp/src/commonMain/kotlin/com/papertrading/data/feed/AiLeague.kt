@@ -122,6 +122,10 @@ class AiLeague(
         newEvents.sortedBy { it.trade.timestamp }.forEach { _events.tryEmit(it) }
     }
 
+    /** When an AI trade in [league] made at [timestamp] appeared in the app (see [visibleAt]). */
+    fun shownAt(league: Tier, timestamp: Long): Long =
+        files.value[league]?.meta?.let { visibleAt(timestamp, it) } ?: timestamp
+
     /** A league's AI as they stood at [cutoff] (week settlement): every trade up to then counts. */
     suspend fun leagueAt(league: Tier, cutoff: Long): List<Rival> {
         val file = files.value[league] ?: runCatching { feed.aiLeague(league) }.getOrNull() ?: return emptyList()
