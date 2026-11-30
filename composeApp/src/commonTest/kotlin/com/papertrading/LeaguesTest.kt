@@ -149,4 +149,29 @@ class LeaguesTest {
         assertTrue(up.points > down.points, "gains on held positions raise the score: up=${up.points} down=${down.points}")
         assertTrue(account.trades.none { it.side == TradeSide.SELL }, "nothing is actually sold")
     }
+
+    @Test
+    fun thisWeeksPositionsOutweighOnesCarriedFromEarlierWeeks() {
+        val week = LeagueCalendar.weekOf(1_795_813_200_000L) - 1
+        val start = LeagueCalendar.start(week)
+        fun account(boughtAt: Long): com.papertrading.domain.Account {
+            val buys = listOf("AAA", "BBB", "CCC").mapIndexed { i, s ->
+                Trade("b$i", s, TradeSide.BUY, 10, 100.0, boughtAt + i * 60_000, portfolioValue = 10_000.0)
+            }
+            return com.papertrading.domain.Account(
+                profile = com.papertrading.domain.TraderProfile("u", "U", "u", com.papertrading.domain.Avatar("🦊", 0, 0f), createdAt = 0),
+                startingBalance = 10_000.0, cash = 7_000.0, trades = buys,
+                positions = buys.map { com.papertrading.domain.Position(it.symbol, 10, 100.0) },
+                leagueWeek = week, weekStartEquity = 10_000.0,
+            )
+        }
+        // Same three positions, same gains (one a loser, so there's a mix): bought this week vs last week.
+        val prices = mapOf("AAA" to 112.0, "BBB" to 108.0, "CCC" to 97.0)
+        val now = start + 2 * 24 * 3_600_000L
+        val fresh = WeeklyScoring.forAccount(account(start + 3_600_000), week, prices, now)
+        val carried = WeeklyScoring.forAccount(account(start - 3 * 24 * 3_600_000L), week, prices, now)
+        assertTrue(carried.eligible, "carried positions keep a player in play")
+        assertEquals(3, carried.closedTrades)
+        assertTrue(fresh.points > carried.points, "this week's trades count more: fresh=${fresh.points} carried=${carried.points}")
+    }
 }

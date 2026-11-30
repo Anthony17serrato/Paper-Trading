@@ -93,6 +93,11 @@ data class Trade(
     val costBasis: Double = 0.0,
     /** Total portfolio value immediately before the trade (used for exposure / risk). */
     val portfolioValue: Double = 0.0,
+    /**
+     * How much this closed trade counts in a score (1 = fully). Scoring-only, never stored: the
+     * weekly score gives positions opened before the week [LeagueRules.CARRIED_WEIGHT].
+     */
+    @kotlinx.serialization.Transient val scoreWeight: Double = 1.0,
 ) {
     val notional: Double get() = price * quantity
     /** Return on the closed lot for sells, `null` for buys. */

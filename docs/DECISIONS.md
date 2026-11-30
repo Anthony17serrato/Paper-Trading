@@ -277,3 +277,12 @@ a race between two devices has one winner. The name-based suggestion fills in th
 handle (the lowest number added), and the form says whether a typed handle is available. A
 profile from before this change that finds its handle taken moves to the closest free one. AI
 handles are never offered. Without Firebase config, only AI handles can clash.
+
+### 28. This week's trades outweigh positions carried in
+Open positions from earlier weeks keep a player eligible (they count toward the 3 in full), but in
+the weekly score they and sells of them weigh `CARRIED_WEIGHT` = 0.5 next to positions opened this
+week. Inside the score they have half the say in win rate, profit factor and consistency. Across
+players they only half back the score's confidence, so a week coasting on old holdings is pulled
+toward the baseline while one with fresh trades isn't. A position added to this week counts as
+this week's. The weekly return already counts only this week's price move. The career rating is
+unweighted.

@@ -81,6 +81,13 @@ object LeagueRules {
     /** Closed trades in a week before the weekly score counts (and promotion is possible). */
     const val MIN_WEEKLY_TRADES = 3
 
+    /**
+     * Weight in the weekly score of positions opened before the week (held, or sold this week),
+     * relative to positions opened this week. They keep a player in play (they count toward
+     * [MIN_WEEKLY_TRADES] in full) but this week's trading counts more.
+     */
+    const val CARRIED_WEIGHT = 0.5
+
     fun inPromotionZone(rank: Int, league: Tier): Boolean = league.next != null && rank <= PROMOTED_PER_GROUP
 
     fun inDemotionZone(rank: Int, groupSize: Int, league: Tier): Boolean =
@@ -137,7 +144,23 @@ object WeeklyScoring {
         val current = if (now < LeagueCalendar.end(week)) listOf(account.equity(prices)) else emptyList()
         // Open positions count too, marked at [prices] (the close, when settling the week).
         val scored = ScoreEngine.withOpenPositions(trades, account.positions, prices, end - 1, account.equity(prices))
-        return score(scored, points + current, startEquity)
+        return score(weighCarried(scored), points + current, startEquity)
+    }
+
+    /**
+     * Gives closed trades (real or scored-only) of positions opened before the week
+     * [LeagueRules.CARRIED_WEIGHT]: a sell of a symbol not bought earlier in the week. A position
+     * added to this week counts as this week's.
+     */
+    fun weighCarried(weekTrades: List<Trade>): List<Trade> {
+        val boughtThisWeek = HashSet<String>()
+        return weekTrades.sortedBy { it.timestamp }.map { trade ->
+            when {
+                trade.side == TradeSide.BUY -> trade.also { boughtThisWeek += it.symbol }
+                trade.symbol in boughtThisWeek -> trade
+                else -> trade.copy(scoreWeight = LeagueRules.CARRIED_WEIGHT)
+            }
+        }
     }
 }
 

@@ -27,6 +27,8 @@ data class PerformanceStats(
     val averageLoss: Double,
     val bestTrade: Double,
     val worstTrade: Double,
+    /** [closedTrades] counted by [Trade.scoreWeight]. */
+    val weightedClosedTrades: Double = closedTrades.toDouble(),
 )
 
 /**
@@ -148,7 +150,8 @@ object ScoreEngine {
         val raw = 0.45 * reward * (1.0 - 0.5 * risk) +
             0.35 * consistency +
             0.20 * (1.0 - risk)
-        val confidence = min(1.0, stats.closedTrades / placementTrades.toDouble())
+        // Weighted, so trades that count less (positions carried into a week) back the score less.
+        val confidence = min(1.0, stats.weightedClosedTrades / placementTrades.toDouble())
         val baseline = BASELINE_RATING / 1000.0
         val rating = (1000 * (confidence * raw + (1 - confidence) * baseline)).roundToInt().coerceIn(0, 1000)
 
@@ -165,12 +168,15 @@ object ScoreEngine {
     }
 
     fun stats(trades: List<Trade>, equityCurve: List<Double>, startingBalance: Double): PerformanceStats {
+        // Closed trades count by their scoreWeight (1 unless the weekly score weighs them down).
         val closed = trades.filter { it.side == TradeSide.SELL }
         val returns = closed.mapNotNull { it.tradeReturn }
+        val weighted = closed.mapNotNull { t -> t.tradeReturn?.let { it to t.scoreWeight } }
         val wins = closed.filter { it.realizedPnl > 0 }
         val losses = closed.filter { it.realizedPnl < 0 }
-        val grossProfit = wins.sumOf { it.realizedPnl }
-        val grossLoss = abs(losses.sumOf { it.realizedPnl })
+        val totalWeight = closed.sumOf { it.scoreWeight }
+        val grossProfit = wins.sumOf { it.realizedPnl * it.scoreWeight }
+        val grossLoss = abs(losses.sumOf { it.realizedPnl * it.scoreWeight })
 
         val profitFactor = when {
             grossLoss > 0 -> min(grossProfit / grossLoss, PROFIT_FACTOR_CAP)
@@ -178,8 +184,8 @@ object ScoreEngine {
             else -> 0.0
         }
 
-        val mean = returns.average0()
-        val sd = returns.stdev()
+        val mean = weighted.weightedMean()
+        val sd = weighted.weightedStdev()
         val sqn = if (returns.size >= 2 && sd > 1e-9) sqrt(min(returns.size, 100).toDouble()) * mean / sd else 0.0
 
         val exposures = trades.filter { it.side == TradeSide.BUY && it.portfolioValue > 0 }
@@ -189,7 +195,7 @@ object ScoreEngine {
         return PerformanceStats(
             totalReturn = if (startingBalance > 0) finalEquity / startingBalance - 1 else 0.0,
             maxDrawdown = maxDrawdown(listOf(startingBalance) + equityCurve),
-            winRate = if (closed.isEmpty()) 0.0 else wins.size.toDouble() / closed.size,
+            winRate = if (totalWeight <= 0) 0.0 else wins.sumOf { it.scoreWeight } / totalWeight,
             profitFactor = profitFactor,
             sqn = sqn,
             averageExposure = exposures.average0(),
@@ -200,6 +206,7 @@ object ScoreEngine {
             averageLoss = losses.mapNotNull { it.tradeReturn }.average0(),
             bestTrade = returns.maxOrNull() ?: 0.0,
             worstTrade = returns.minOrNull() ?: 0.0,
+            weightedClosedTrades = totalWeight,
         )
     }
 
@@ -221,9 +228,19 @@ object ScoreEngine {
 
     private fun List<Double>.average0(): Double = if (isEmpty()) 0.0 else sum() / size
 
-    private fun List<Double>.stdev(): Double {
-        if (size < 2) return 0.0
-        val m = average0()
-        return sqrt(sumOf { (it - m) * (it - m) } / (size - 1))
+    /** Mean of (value, weight) pairs. */
+    private fun List<Pair<Double, Double>>.weightedMean(): Double {
+        val w = sumOf { it.second }
+        return if (w <= 0) 0.0 else sumOf { it.first * it.second } / w
     }
+
+    /** Sample standard deviation of (value, weight) pairs (unbiased when every weight is 1). */
+    private fun List<Pair<Double, Double>>.weightedStdev(): Double {
+        if (size < 2) return 0.0
+        val w = sumOf { it.second }
+        if (w <= 0) return 0.0
+        val m = weightedMean()
+        return sqrt(sumOf { it.second * (it.first - m) * (it.first - m) } / w * size / (size - 1))
+    }
+
 }

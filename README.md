@@ -111,7 +111,8 @@ and [`Progression`](composeApp/src/commonMain/kotlin/com/papertrading/domain/Pro
   filling the empty seats.
 - Groups are ranked by **weekly score**: this week's trades, scored with the risk-adjusted formula.
   Positions you still hold count too, valued at the current price (as if sold now), so scores
-  move with the market. It counts once you **hold or have sold 3 positions** in the week.
+  move with the market. It counts once you **hold or have sold 3 positions** in the week; positions
+  from earlier weeks keep you in play, but count **half** as much as positions opened this week.
 - Every **Friday at 21:00 UTC** (after the US close) the **top 5 move up** and the **bottom 5 move
   down**. You can't be promoted without a score, and inactive players sink.
 - When the market closes on Friday you get a **notification** (if you turned it on: onboarding
