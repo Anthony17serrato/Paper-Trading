@@ -177,6 +177,16 @@ class FeedTest(unittest.TestCase):
             recent = [t for t in trader["trades"] if t[1] >= week_start]
             self.assertTrue(recent, f"{trader['id']} traded this week")
 
+    def test_ai_carry_long_term_holdings_across_weeks(self):
+        """Like players, AI hold core positions from earlier weeks, not only same-week swings."""
+        feed.run(FakeAlpaca(), self.out, None, NOW)
+        state = self.read("state/ai.json")
+        week_start = NOW - 7 * 24 * 3_600_000
+        carried = [t["id"] for t in state["traders"] if any(opened < week_start for _, _, opened in t["positions"].values())]
+        self.assertGreater(len(carried), len(state["traders"]) // 3, "a good share of AI carry positions from earlier weeks")
+        for league in ai.LEAGUES:
+            self.assertTrue(any(t.startswith(f"ai-{league.lower()}") for t in carried), league)
+
     def test_strong_leagues_have_more_skilled_ai(self):
         traders = ai.create_traders()
         mean = lambda league: sum(t["skill"] for t in traders if t["league"] == league) / ai.AI_PER_LEAGUE

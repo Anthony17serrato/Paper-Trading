@@ -66,12 +66,21 @@ Symbols containing `/` or `.` are written with `-` (e.g. `BRK.B` → `bars/BRK-B
 The job's own state (cash, positions, trades and RNG positions per trader). Each run reads the
 previously published copy back, so the job needs no database.
 
-## Every AI is scored
+## Every AI is scored, holds and trades
 
-The app scores a league week once a trader holds or has sold 3 positions in it. Every AI keeps at
-least 3 positions open (`MIN_POSITIONS`); one with fewer acts at once to rebuild its book. Cautious AI
-size their positions smaller rather than holding fewer, and every AI acts in at least
-`MIN_ACTIVITY` of windows, so none sits unscored or idle for days.
+The app scores a league week once a trader holds or has sold 3 positions in it, counting positions
+carried over from earlier weeks. The AI book works like a player's:
+
+- **Core holdings** (up to `MAX_CORE` = 3): long-term positions held 2–4 weeks with wide targets
+  (+12% / −10%, wider for riskier AI), carried across league weeks. Cautious AI make more of their
+  positions core.
+- **Swing trades** on top: closed within ~3 days, at a 1–4% target or a tight stop. Every AI has
+  swing slots, so it keeps trading even while its core holdings sit.
+- At least 3 positions open (`MIN_POSITIONS`): one with fewer acts at once to rebuild its book, and
+  every AI acts in at least `MIN_ACTIVITY` of windows. So none sits unscored or idle.
+
+Whether a position is core is derived from the trader, symbol and open time, so it needs no extra
+state.
 
 ## Trickle-in replay
 

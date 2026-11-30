@@ -10,7 +10,13 @@ LEAGUES = ["BRONZE", "SILVER", "GOLD", "PLATINUM", "DIAMOND", "LEGEND"]
 AI_PER_LEAGUE = 29
 STARTING_BALANCE = 10_000.0
 RETAIN_MS = 60 * 24 * 3_600_000  # Trades kept in the published file (older ones fold into `base`).
-MAX_HOLD_MS = 3 * 24 * 3_600_000  # Positions are closed after ~3 days whatever the P&L.
+DAY_MS = 24 * 3_600_000
+MAX_HOLD_MS = 3 * DAY_MS  # Swing positions are closed after ~3 days whatever the P&L.
+# Core positions are long-term holdings carried across league weeks, like most players' portfolios:
+# wide targets, held 2–4 weeks. Cautious AI make more of their positions core.
+CORE_HOLD_MS = (14 * DAY_MS, 28 * DAY_MS)
+CORE_TAKE, CORE_STOP = 0.12, 0.10
+MAX_CORE = 3  # At most this many core holdings (enough to stay scored); the rest turns over as swing trades.
 # The app scores a week once a trader holds or has sold 3 positions in it. Every AI keeps at least
 # this many open, so none sits unscored, however cautious: cautious ones just size them smaller.
 MIN_POSITIONS = 3
@@ -161,22 +167,48 @@ def step(trader, window_start, minute_bars, prices):
     return made
 
 
+def _core_symbols(trader):
+    """
+    The trader's long-term core holdings: its oldest positions whose open drew "core" (cautious AI
+    draw it more often), at most [MAX_CORE]. Derived from the positions alone, so it needs no extra
+    state and every run agrees.
+    """
+    share = 0.65 - trader["riskiness"] * 0.4
+    drawn = [s for s, (_, _, opened) in sorted(trader["positions"].items(), key=lambda p: (p[1][2], p[0]))
+             if random.Random(f"{trader['id']}:{s}:{opened}").random() < share]
+    return set(drawn[:MAX_CORE])
+
+
+def _style(trader, symbol, opened, core_symbols):
+    """Whether a position is core, and how long it may be held."""
+    if symbol not in core_symbols:
+        return False, MAX_HOLD_MS
+    return True, random.Random(f"{trader['id']}:{symbol}:{opened}:hold").randint(*CORE_HOLD_MS)
+
+
 def _decide(trader, rnd, ts, close_at, minute_bars):
     risk, skill = trader["riskiness"], trader["skill"]
     disciplined = skill > 0.3
     # 1) Manage open positions on this minute's real price.
+    core_symbols = _core_symbols(trader)
     for symbol, (quantity, avg, opened) in list(trader["positions"].items()):
         price = close_at.get(symbol)
         if price is None:
             continue
         pnl = price / avg - 1
-        take = 0.01 + risk * 0.03 + max(skill, 0) * 0.01
-        stop = (0.008 + risk * 0.01) if disciplined else (0.02 + risk * 0.04)
-        if pnl >= take or pnl <= -stop or ts - opened > MAX_HOLD_MS:
+        core, hold = _style(trader, symbol, opened, core_symbols)
+        if core:
+            take, stop = CORE_TAKE + risk * 0.08, CORE_STOP + risk * 0.05
+        else:
+            take = 0.01 + risk * 0.03 + max(skill, 0) * 0.01
+            stop = (0.008 + risk * 0.01) if disciplined else (0.02 + risk * 0.04)
+        if pnl >= take or pnl <= -stop or ts - opened > hold:
             return _execute(trader, ts, symbol, "SELL", quantity, price)
     # 2) Open a new position: always while below the minimum, else maybe (riskier AI hold more).
     held = len(trader["positions"])
-    if held >= MIN_POSITIONS + int(risk * 3) or (held >= MIN_POSITIONS and rnd.random() > 0.55 + risk * 0.4):
+    # Swing slots come on top of core holdings, so every AI keeps trading.
+    swing = held - len(core_symbols)
+    if swing >= 2 + int(risk * 2) or (held >= MIN_POSITIONS and rnd.random() > 0.55 + risk * 0.4):
         return None
     candidates = [s for s in close_at if s not in trader["positions"]]
     if not candidates:
