@@ -45,12 +45,16 @@ echo "App ID: $APP_ID"
 
 say "Realtime Database"
 DB_INSTANCE="$PROJECT-default-rtdb"
-firebase database:instances:create "$DB_INSTANCE" --location us-central1 --project "$PROJECT" 2>/dev/null \
-  || echo "(already exists)"
 DB_URL="https://$DB_INSTANCE.firebaseio.com"
+# Newer CLIs can create the first database; older ones can't, so fall back to the console.
+firebase database:instances:create "$DB_INSTANCE" --location us-central1 --project "$PROJECT" >/dev/null 2>&1 || true
 
 say "Deploying the database security rules"
-firebase deploy --only database --project "$PROJECT" --non-interactive
+until firebase deploy --only database --project "$PROJECT" --non-interactive; do
+  URL="https://console.firebase.google.com/project/$PROJECT/database"
+  open "$URL" 2>/dev/null || true
+  ask "In the page that opened ($URL): Create Database → location United States (us-central1) → Next → Start in locked mode → Enable."
+done
 
 say "Anonymous sign-in"
 signup() { curl -s -X POST -H 'Content-Type: application/json' -d '{"returnSecureToken":true}' \
