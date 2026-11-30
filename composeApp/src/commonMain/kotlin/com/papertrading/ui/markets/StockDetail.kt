@@ -1,5 +1,9 @@
 package com.papertrading.ui.markets
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Surface
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.foundation.layout.Box
 import com.papertrading.domain.TradeResult
 import com.papertrading.LocalAnalytics
@@ -216,40 +220,52 @@ fun StockDetail(
                 }
             }
             item(key = "chart") {
-                if (series.size >= 2) {
-                    LineChart(
-                        values = series,
-                        color = market.forChange(quote.price - reference),
-                        baseline = reference,
-                        onScrub = { scrubIndex = it },
-                        modifier = Modifier.fillMaxWidth().height(240.dp),
-                    )
-                } else {
-                    // Chart data arrives with the next feed update (or the stock has no history yet).
-                    Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            "Chart loading…",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // The chart and its range sit together in one expressive container.
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(top = 20.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                            when {
+                                series.size >= 2 -> LineChart(
+                                    values = series,
+                                    color = market.forChange(quote.price - reference),
+                                    baseline = reference,
+                                    onScrub = { scrubIndex = it },
+                                    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                                )
+                                quote.chartPending -> ContainedLoadingIndicator(Modifier.size(56.dp))
+                                else -> Text(
+                                    "No chart for this period yet",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 24.dp),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        ConnectedToggleGroup(
+                            options = ranges,
+                            selected = range,
+                            onSelect = {
+                                range = it
+                                scrubIndex = null
+                            },
+                            label = { it.label },
+                            modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 240.dp),
+                            showCheck = false,
                         )
                     }
                 }
-            }
-            item(key = "range") {
-                ConnectedToggleGroup(
-                    options = ranges,
-                    selected = range,
-                    onSelect = { range = it },
-                    label = { it.label },
-                    modifier = Modifier.fillMaxWidth(),
-                    showCheck = false,
-                )
             }
             if (position != null) {
                 item(key = "position") {
                     val value = position.quantity * quote.price
                     val pnl = value - position.costBasis
-                    SectionCard(color = MaterialTheme.colorScheme.secondaryContainer) {
+                    SectionCard(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.secondaryContainer) {
                         Text("Your position", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -270,7 +286,7 @@ fun StockDetail(
                 }
             }
             item(key = "live") {
-                SectionCard(padding = 12.dp) {
+                SectionCard(Modifier.fillMaxWidth(), padding = 12.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, top = 4.dp)) {
                         LiveDot()
                         Spacer(Modifier.width(8.dp))

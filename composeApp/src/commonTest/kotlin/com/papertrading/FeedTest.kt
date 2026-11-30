@@ -92,6 +92,31 @@ class FeedTest {
     }
 
     @Test
+    fun aChartThatFailedToLoadIsRetriedWhileTheFeedIsUnchanged() = runTest {
+        // Market closed: the feed never changes. The first chart download fails.
+        var barRequests = 0
+        val flaky = HttpClient(MockEngine { request ->
+            val path = request.url.encodedPath
+            val body = when {
+                path.endsWith("/quotes.json") -> quotes
+                path.endsWith("/bars/AAPL.json") -> if (barRequests++ == 0) return@MockEngine respondError(HttpStatusCode.ServiceUnavailable) else bars
+                else -> return@MockEngine respondError(HttpStatusCode.NotFound)
+            }
+            respond(body, HttpStatusCode.OK, headersOf("Content-Type", "application/json"))
+        })
+        val market = FeedMarketData(
+            FeedClient("https://feed.test", flaky, Connectivity(), clock = { asOf }),
+            interest = MutableStateFlow(setOf("AAPL")),
+            onWatch = {},
+        )
+        market.start(backgroundScope)
+        assertTrue(market.quotes.first { "AAPL" in it }.getValue("AAPL").chartPending, "loading until the chart arrives")
+        val loaded = market.quotes.first { it["AAPL"]?.chartPending == false }.getValue("AAPL")
+        assertEquals(listOf(229.0, 230.0, 230.0), loaded.history)
+        assertTrue(barRequests >= 2)
+    }
+
+    @Test
     fun networkFailureMeansOfflineButAnHttpErrorDoesNot() = runTest {
         val connectivity = Connectivity()
         val offline = FeedClient("https://feed.test", client(online = false), connectivity, clock = { asOf })

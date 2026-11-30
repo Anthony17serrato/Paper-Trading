@@ -1,6 +1,13 @@
 package com.papertrading.data.feed
 
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
@@ -60,7 +67,11 @@ class FeedMarketData(
     private val wanted = MutableStateFlow(StockCatalog.stocks.map { it.symbol }.toSet())
     private val names = HashMap<String, String>()
     private val bars = MutableStateFlow<Map<String, FeedBars>>(emptyMap())
+    /** Feed time each symbol's chart was loaded at, and the charts being loaded now (guarded by [barsLock]). */
     private val barsAsOf = HashMap<String, Long>()
+    private val loading = HashSet<String>()
+    private val barsLock = Mutex()
+    private val downloads = Semaphore(BARS_PARALLEL)
     private var latest: FeedQuotes? = null
     private var job: Job? = null
     private var scope: CoroutineScope? = null
@@ -99,11 +110,12 @@ class FeedMarketData(
     /** One check of the feed. Returns false when it couldn't be read. */
     private suspend fun refresh(): Boolean = try {
         val fresh = feed.quotes()
-        val changed = fresh.meta.asOf != latest?.meta?.asOf
         latest = fresh
         _status.value = MarketStatus.Delayed(fresh.meta.marketOpen, fresh.meta.asOf)
         rebuild()
-        if (changed) refreshBars(wanted.value)
+        // Every check, not only when the feed moves: a chart that failed to load is retried even
+        // while the market is closed and the feed doesn't change.
+        refreshBars(wanted.value)
         true
     } catch (e: CancellationException) {
         throw e
@@ -112,21 +124,35 @@ class FeedMarketData(
         false
     }
 
+    /** Loads the charts of [symbols] that are missing or older than the feed, a few at a time. */
     private suspend fun refreshBars(symbols: Collection<String>) {
         val asOf = latest?.meta?.asOf ?: return
-        for (symbol in symbols) {
-            if (barsAsOf[symbol] == asOf || latest?.prices?.containsKey(symbol) != true) continue
-            try {
-                val loaded = feed.bars(symbol)
-                barsAsOf[symbol] = asOf
-                bars.update { it + (symbol to loaded) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                // Keep the previous chart; the next feed update retries.
-            }
+        val due = barsLock.withLock {
+            symbols.filter { it !in loading && barsAsOf[it] != asOf && latest?.prices?.containsKey(it) == true }
+                .also { loading += it }
         }
-        rebuild()
+        if (due.isEmpty()) return
+        coroutineScope {
+            due.map { symbol ->
+                async {
+                    try {
+                        downloads.withPermit {
+                            val loaded = feed.bars(symbol)
+                            barsLock.withLock { barsAsOf[symbol] = asOf }
+                            bars.update { it + (symbol to loaded) }
+                            rebuild()
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        // Keep the previous chart; the next check retries.
+                    } finally {
+                        barsLock.withLock { loading -= symbol }
+                    }
+                }
+            }.awaitAll()
+        }
+        rebuild() // Once more with everything loaded (per-symbol rebuilds may finish out of order).
     }
 
     private fun addWanted(symbols: Set<String>) {
@@ -153,6 +179,7 @@ class FeedMarketData(
                 dailyCloses = chart?.month?.map { it.second }.orEmpty(),
                 isLive = true,
                 isDelayed = true,
+                chartPending = chart == null,
             )
         }.toMap()
     }
@@ -180,10 +207,13 @@ class FeedMarketData(
 
     override fun focus(symbol: String) {
         addWanted(setOf(symbol))
+        // The stock on screen goes first, ahead of the rest of the catalog.
+        scope?.launch { refreshBars(setOf(symbol)) }
     }
 
     companion object {
         const val POLL_MILLIS = 60_000L
         const val RETRY_MILLIS = 15_000L
+        private const val BARS_PARALLEL = 6
     }
 }

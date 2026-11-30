@@ -49,6 +49,8 @@ data class Quote(
     val isLive: Boolean = false,
     /** True for free delayed (~15 min) prices rather than real-time. */
     val isDelayed: Boolean = false,
+    /** True while the chart (intraday and daily closes) hasn't loaded yet. */
+    val chartPending: Boolean = false,
 ) {
     val symbol: String get() = stock.symbol
     val change: Double get() = price - open
