@@ -101,6 +101,15 @@ On the test feed (a daily drift plus minute noise) the average 3-week return cli
 (Bronze) to +3% (Legend), and the risk-adjusted score widens the gap. To rebuild the AI league
 under new rules, run the **Publish feed** workflow with **reset_ai**.
 
+## Scheduling
+
+The cron in `.github/workflows/feed.yml` only has to start the day. While the market is open, or the
+last run still had new bars (just after the close), each run waits for the next quarter-hour mark
+(:04, :19, :34, :49) and queues the next run itself. GitHub's scheduler often runs late or skips
+runs, and the day's runs don't depend on it. A run skips queuing when another is already lined up,
+so there's only ever one chain. GitHub also may not run a schedule last edited by a bot account. If
+scheduled runs never appear, make any commit to the workflow from a personal account.
+
 ## Trickle-in replay
 
 Trades for a window are published together, but the app reveals each one at

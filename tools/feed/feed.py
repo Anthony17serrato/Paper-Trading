@@ -176,6 +176,7 @@ def main():
                 output.write("published=false\n")
         return
     client = Alpaca(os.environ["ALPACA_KEY_ID"], os.environ["ALPACA_SECRET"])
+    market_open = bool(client.clock().get("is_open"))
     symbols = None
     if args.symbols and Path(args.symbols).exists():
         symbols = [line.strip() for line in Path(args.symbols).read_text().splitlines() if line.strip()]
@@ -186,6 +187,8 @@ def main():
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as output:
             output.write(f"published={'true' if published else 'false'}\n")
+            # The workflow queues its next run while there's new data to publish (docs/FEED.md).
+            output.write(f"market_open={'true' if market_open else 'false'}\n")
 
 
 if __name__ == "__main__":

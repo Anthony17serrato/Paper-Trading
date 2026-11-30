@@ -18,6 +18,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: write # To queue the next run (see the last step).
 
 concurrency:
   group: feed
@@ -26,7 +27,7 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -54,3 +55,20 @@ jobs:
       - if: steps.feed.outputs.published == 'true'
         id: deploy
         uses: actions/deploy-pages@v4
+      # Chain: while the market is open (or the last run still had new bars, e.g. just after the
+      # close), wait for the next quarter-hour mark and queue the next run. The schedule above only
+      # has to start the day; GitHub's scheduler often runs late or skips runs, and this doesn't depend on it.
+      - name: Queue the next run
+        if: always() && (steps.feed.outputs.market_open == 'true' || steps.feed.outputs.published == 'true')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          now=$(date -u +%s)
+          next=$(( (now - 240) / 900 * 900 + 900 + 240 ))   # the next :04 / :19 / :34 / :49
+          echo "Next run at $(date -u -d @$next +%H:%M) UTC"
+          sleep $(( next - now ))
+          # One chain only: skip if another run (a scheduled one, or another chain) is already lined up.
+          others=$(gh run list -w feed.yml -R "$GITHUB_REPOSITORY" -L 20 --json databaseId,status \
+            --jq "[.[] | select(.databaseId != ${GITHUB_RUN_ID} and (.status | test(\"queued|in_progress|waiting|pending|requested\")))] | length")
+          if [ "$others" -gt 0 ]; then echo "Another run is already lined up; not queuing"; exit 0; fi
+          gh workflow run feed.yml --ref "${GITHUB_REF_NAME}" -R "$GITHUB_REPOSITORY"
