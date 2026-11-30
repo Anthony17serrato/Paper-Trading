@@ -160,6 +160,18 @@ class FeedTest {
     }
 
     @Test
+    fun aLongPublishOnlyTricklesItsLastWindow() {
+        // The first run publishes a three-week backfill in one go.
+        val end = windowEnd
+        val start = end - 21 * 24 * 3_600_000L
+        val meta = FeedMeta(asOf = end + 60_000, windowStart = start, windowEnd = end, marketOpen = false, feed = "delayed_sip")
+        val weekOld = end - 7 * 24 * 3_600_000L
+        assertEquals(weekOld, AiLeague.visibleAt(weekOld, meta), "history is visible at once")
+        val lastWindow = end - 5 * 60_000
+        assertEquals(lastWindow + 16 * 60_000, AiLeague.visibleAt(lastWindow, meta), "the latest window still trickles in")
+    }
+
+    @Test
     fun weekSettlementSeesEveryTradeUpToTheClose() = runTest {
         val league = AiLeague(FeedClient("https://feed.test", client(), Connectivity(), clock = { asOf }), clock = { asOf })
         val atClose = league.leagueAt(Tier.GOLD, cutoff = newTs).single()

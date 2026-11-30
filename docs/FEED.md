@@ -71,10 +71,14 @@ previously published copy back, so the job needs no database.
 Trades for a window are published together, but the app reveals each one at
 
 ```
-visibleAt = trade.timestamp + (asOf - windowStart)
+trickleStart = max(windowStart, windowEnd - 15 min)
+visibleAt    = trade.timestamp + (asOf - trickleStart)   for trades at or after trickleStart
+visibleAt    = trade.timestamp                            for older trades
 ```
 
-So a window's trades play out one by one over the next window. Prices are 15-minute delayed too,
+So a window's trades play out one by one over the next window. A publish that spans longer (the
+first run's three-week backfill, or catching up after missed runs) shows everything but its last
+15 minutes at once. Delaying all of it by the whole span would hide the backfill for weeks. Prices are 15-minute delayed too,
 so a trade's price matches the price shown at the moment it appears.
 
 ## Seats: real players first

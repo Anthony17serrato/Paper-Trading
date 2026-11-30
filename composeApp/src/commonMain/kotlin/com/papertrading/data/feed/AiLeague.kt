@@ -137,9 +137,19 @@ class AiLeague(
         const val ALL_LEAGUES_MILLIS = 15 * 60_000L
         const val REVEAL_TICK_MILLIS = 2_000L
 
-        /** When a trade appears in the app (see the class doc). Older windows are already fully visible. */
-        fun visibleAt(timestamp: Long, meta: FeedMeta): Long =
-            if (timestamp < meta.windowStart) timestamp else timestamp + (meta.asOf - meta.windowStart)
+        /**
+         * When a trade appears in the app (see the class doc). Only the latest [TRICKLE_WINDOW_MILLIS]
+         * trickles in: a publish can span much longer (the first run's three-week backfill, or runs
+         * missed overnight), and delaying all of that by the whole span would hide it for weeks.
+         * Anything older is visible at once.
+         */
+        fun visibleAt(timestamp: Long, meta: FeedMeta): Long {
+            val trickleStart = maxOf(meta.windowStart, meta.windowEnd - TRICKLE_WINDOW_MILLIS)
+            return if (timestamp < trickleStart) timestamp else timestamp + (meta.asOf - trickleStart)
+        }
+
+        /** One feed window: the span whose trades are revealed over the next window. */
+        const val TRICKLE_WINDOW_MILLIS = 15 * 60_000L
 
         /** Replays the published trades through the app's own engine, so AI books match the rules exactly. */
         fun toRival(trader: FeedAiTrader, league: Tier, trades: List<FeedAiTrade>): Rival {
