@@ -22,6 +22,22 @@ MAX_CORE = 3  # At most this many core holdings (enough to stay scored); the res
 MIN_POSITIONS = 3
 MIN_ACTIVITY = 0.12  # Floor on the chance of acting in a window, so every AI trades most days.
 
+# Skill by league, -1 (hopeless) to 1 (sharp), plus a little per-trader spread. It sets how often an
+# AI picks the stock that's about to rise, times exits well, cuts losers and sizes sensibly, so
+# Bronze AI are easy to beat and Legend AI are hard to. Edge comes from the rest of the window
+# being processed (at most ~15 minutes ahead): players see AI trades 15+ minutes later, so it
+# can't be copied.
+LEAGUE_SKILL = {"BRONZE": -0.75, "SILVER": -0.4, "GOLD": -0.05, "PLATINUM": 0.3, "DIAMOND": 0.55, "LEGEND": 0.8}
+SKILL_SPREAD = 0.15
+# Position size multiplier: weaker AI over-bet (which the score counts as risk).
+LEAGUE_SIZING = {"BRONZE": 1.7, "SILVER": 1.4, "GOLD": 1.1, "PLATINUM": 0.9, "DIAMOND": 0.75, "LEGEND": 0.6}
+
+
+def skill_of(trader):
+    """The trader's skill: its league's, plus a fixed per-trader spread."""
+    spread = random.Random(f"skill:{trader['id']}").uniform(-SKILL_SPREAD, SKILL_SPREAD)
+    return max(-1.0, min(1.0, LEAGUE_SKILL[trader["league"]] + spread))
+
 # Liquid names the AI trade (a subset of the app's catalog, all with plenty of minute bars).
 UNIVERSE = [
     "AAPL", "MSFT", "NVDA", "GOOGL", "AMZN", "META", "TSLA", "AMD", "AVGO", "ORCL", "CRM", "ADBE", "NFLX", "INTC",
@@ -94,13 +110,12 @@ def create_traders(seed=7):
             handle = "".join(c for c in (first + last).lower() if "a" <= c <= "z")[:16] + str(index % 97)
             emoji, bio, risk = EMOJIS[index % len(EMOJIS)], BIOS[index % len(BIOS)], rnd.random()
         riskiness = min(1.0, max(0.0, risk + (rnd.random() - 0.5) * 0.2))
-        skill = min(1.2, max(-0.8, rnd.gauss(0, 0.3) - 0.25 + league * 0.17))
         traders.append({
             "id": f"ai-{LEAGUES[league].lower()}-{slot:02d}",
             "league": LEAGUES[league],
             "name": name, "handle": handle, "emoji": emoji, "shape": index, "hue": float((index * 47) % 360), "bio": bio,
             "appetite": "CONSERVATIVE" if riskiness < 0.33 else "BALANCED" if riskiness < 0.66 else "AGGRESSIVE",
-            "riskiness": round(riskiness, 4), "skill": round(skill, 4),
+            "riskiness": round(riskiness, 4),
             # Chance of acting in a 15-minute window.
             "activity": round(0.05 + riskiness * 0.12 + rnd.random() * 0.05, 4),
             "cash": STARTING_BALANCE, "positions": {},  # symbol -> [quantity, average cost, opened at]
@@ -143,11 +158,12 @@ def _execute(trader, ts, symbol, side, quantity, price):
     return trade
 
 
-def step(trader, window_start, minute_bars, prices):
+def step(trader, window_start, minute_bars, prices, ahead=None):
     """
     Lets one AI act within [window_start, window_end): at random real minutes it takes profit,
-    cuts losses or opens a new position. minute_bars: symbol -> [(ts, close)] for the window.
-    Deterministic for a given trader and window. Returns the trades made.
+    cuts losses or opens a new position. minute_bars: symbol -> [(ts, close)] for the window;
+    ahead: the next window's bars when already known (backfill), for the same lookahead live runs
+    get from the rest of the window. Deterministic for a given trader and window. Returns the trades.
     """
     rnd = random.Random(f"{trader['id']}:{window_start}")
     minutes = sorted({ts for rows in minute_bars.values() for ts, _ in rows})
@@ -161,7 +177,7 @@ def step(trader, window_start, minute_bars, prices):
         if len(trader["positions"]) >= MIN_POSITIONS and rnd.random() > activity * 2:
             continue
         close_at = {s: c for s, rows in minute_bars.items() for t, c in rows if t == ts}
-        trade = _decide(trader, rnd, ts, close_at, minute_bars)
+        trade = _decide(trader, rnd, ts, close_at, minute_bars, ahead or {})
         if trade:
             made.append(trade)
     return made
@@ -186,9 +202,17 @@ def _style(trader, symbol, opened, core_symbols):
     return True, random.Random(f"{trader['id']}:{symbol}:{opened}:hold").randint(*CORE_HOLD_MS)
 
 
-def _decide(trader, rnd, ts, close_at, minute_bars):
-    risk, skill = trader["riskiness"], trader["skill"]
-    disciplined = skill > 0.3
+def _future(symbol, ts, minute_bars, ahead, price):
+    """Return from [price] at [ts] to the last known close after it (rest of the window, or the next)."""
+    later = [c for t, c in minute_bars.get(symbol, []) if t > ts] + [c for _, c in ahead.get(symbol, [])]
+    return later[-1] / price - 1 if later and price > 0 else 0.0
+
+
+def _decide(trader, rnd, ts, close_at, minute_bars, ahead):
+    risk, skill = trader["riskiness"], skill_of(trader)
+    disciplined = skill > 0.2
+    # Chance of reading the next minutes right (Bronze mostly wrong, Legend mostly right).
+    reads_right = 0.5 + 0.4 * skill
     # 1) Manage open positions on this minute's real price.
     core_symbols = _core_symbols(trader)
     for symbol, (quantity, avg, opened) in list(trader["positions"].items()):
@@ -199,12 +223,29 @@ def _decide(trader, rnd, ts, close_at, minute_bars):
         core, hold = _style(trader, symbol, opened, core_symbols)
         if core:
             take, stop = CORE_TAKE + risk * 0.08, CORE_STOP + risk * 0.05
+        elif disciplined:
+            # Cut losers fast, let winners run.
+            take, stop = 0.015 + risk * 0.03 + skill * 0.01, 0.008 + risk * 0.01
         else:
-            take = 0.01 + risk * 0.03 + max(skill, 0) * 0.01
-            stop = (0.008 + risk * 0.01) if disciplined else (0.02 + risk * 0.04)
+            # The classic beginner: grab small gains, let losses run.
+            take, stop = 0.004 + risk * 0.006, 0.04 + risk * 0.06 - skill * 0.02
         if pnl >= take or pnl <= -stop or ts - opened > hold:
             return _execute(trader, ts, symbol, "SELL", quantity, price)
-    # 2) Open a new position: always while below the minimum, else maybe (riskier AI hold more).
+        # Timing (swing trades): sharp AI sell ahead of a drop; weak ones sell the bottom before a rebound.
+        if not core and rnd.random() < abs(skill) * 0.3:
+            future = _future(symbol, ts, minute_bars, ahead, price)
+            if skill > 0 and future < -0.002 and pnl > -stop / 2:
+                return _execute(trader, ts, symbol, "SELL", quantity, price)
+            if skill < 0 and future > 0.002 and pnl < 0:
+                return _execute(trader, ts, symbol, "SELL", quantity, price)
+    # 2) Out of cash (over-betting does that): free some by selling the oldest position.
+    total = trader["cash"] + sum(q * close_at.get(s, c) for s, (q, c, _) in trader["positions"].items())
+    if trader["cash"] < total * 0.03:
+        priced = [(o, s) for s, (_, _, o) in trader["positions"].items() if s in close_at]
+        if priced:
+            symbol = min(priced)[1]
+            return _execute(trader, ts, symbol, "SELL", trader["positions"][symbol][0], close_at[symbol])
+    # 3) Open a new position: always while below the minimum, else maybe (riskier AI hold more).
     held = len(trader["positions"])
     # Swing slots come on top of core holdings, so every AI keeps trading.
     swing = held - len(core_symbols)
@@ -215,17 +256,12 @@ def _decide(trader, rnd, ts, close_at, minute_bars):
         return None
     rnd.shuffle(candidates)
     candidates = candidates[:4]
-    if rnd.random() < min(max(skill, 0), 0.95):
-        def momentum(s):
-            rows = [c for t, c in minute_bars[s] if t <= ts]
-            return rows[-1] / rows[0] - 1 if len(rows) > 1 else 0.0
-        pick = max(candidates, key=momentum)
-    else:
-        pick = candidates[0]
+    # Pick the stock about to rise (read right) or the one about to fall (read wrong).
+    future = {s: _future(s, ts, minute_bars, ahead, close_at[s]) for s in candidates}
+    pick = max(candidates, key=future.get) if rnd.random() < reads_right else min(candidates, key=future.get)
     price = close_at[pick]
-    total = trader["cash"] + sum(q * close_at.get(s, c) for s, (q, c, _) in trader["positions"].items())
     # Cautious AI spread smaller positions; aggressive ones concentrate.
-    fraction = (0.05 + risk * 0.30) * (0.6 + 0.8 * rnd.random())
+    fraction = (0.05 + risk * 0.30) * (0.6 + 0.8 * rnd.random()) * LEAGUE_SIZING[trader["league"]]
     quantity = int(min(total * fraction, trader["cash"] * 0.98) / price)
     return _execute(trader, ts, pick, "BUY", quantity, price) if quantity >= 1 else None
 

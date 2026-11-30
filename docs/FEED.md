@@ -82,6 +82,23 @@ carried over from earlier weeks. The AI book works like a player's:
 Whether a position is core is derived from the trader, symbol and open time, so it needs no extra
 state.
 
+## AI get stronger league by league
+
+Each AI's skill comes from its league (`LEAGUE_SKILL`: Bronze −0.75 … Legend 0.8, plus ±0.15 per
+trader), and sets:
+
+- **Reading the next minutes:** how often it buys the candidate about to rise rather than the one
+  about to fall (`0.5 + 0.4 × skill`), and whether it sells swing trades ahead of a drop (sharp) or at
+  the bottom before a rebound (weak). The lookahead is the rest of the window being processed (at
+  most ~15 minutes). Players see AI trades 15+ minutes later, so it can't be copied.
+- **Discipline:** skilled AI cut losers fast and let winners run. Weak ones take tiny gains and let
+  losses run.
+- **Sizing** (`LEAGUE_SIZING`): weak AI over-bet, which the score counts as risk.
+
+On the test feed (a daily drift plus minute noise) the average 3-week return climbs from about −9%
+(Bronze) to +3% (Legend), and the risk-adjusted score widens the gap. To rebuild the AI league
+under new rules, run the **Publish feed** workflow with **reset_ai**.
+
 ## Trickle-in replay
 
 Trades for a window are published together, but the app reveals each one at

@@ -7,7 +7,12 @@ on:
     # Every 15 minutes, off the busy :00 marks, across US market hours in both EST and EDT (UTC),
     # Monday to Friday. Runs while the market is closed exit early without publishing.
     - cron: "4,19,34,49 13-21 * * 1-5"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      reset_ai:
+        description: "Rebuild the AI league from scratch (fresh 3-week backfill under the current rules)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,12 +40,13 @@ jobs:
           ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
           ALPACA_SECRET: ${{ secrets.ALPACA_SECRET }}
           ALPACA_FEED: delayed_sip
-        # The previous run's state is read back from this repo's own Pages site.
+        # The previous run's state is read back from this repo's own Pages site (unless resetting).
         run: |
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           name="${GITHUB_REPOSITORY#*/}"
-          python3 tools/feed/feed.py --out site --symbols tools/feed/symbols.txt \
-            --state-url "https://${owner}.github.io/${name}/state/ai.json"
+          state="https://${owner}.github.io/${name}/state/ai.json"
+          if [ "${{ inputs.reset_ai }}" = "true" ]; then state=""; echo "Resetting the AI league"; fi
+          python3 tools/feed/feed.py --out site --symbols tools/feed/symbols.txt --state-url "$state"
       - if: steps.feed.outputs.published == 'true'
         uses: actions/upload-pages-artifact@v3
         with:

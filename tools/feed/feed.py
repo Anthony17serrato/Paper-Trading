@@ -107,11 +107,13 @@ def run(client, out_dir, state, now, preferred_feed="delayed_sip", symbols=None)
         return None
 
     last_price = {}
-    for w_start, chunk in spans:
+    for i, (w_start, chunk) in enumerate(spans):
         for symbol, rows in chunk.items():
             last_price[symbol] = rows[-1][1]
+        # In a backfill the next window is already known; live runs see the rest of the window.
+        ahead = spans[i + 1][1] if i + 1 < len(spans) else None
         for trader in state["traders"]:
-            ai.step(trader, w_start, chunk, last_price)
+            ai.step(trader, w_start, chunk, last_price, ahead)
             ai.record_equity(trader, w_start + WINDOW, last_price)
 
     # Quotes for every symbol.

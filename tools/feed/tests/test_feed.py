@@ -17,9 +17,22 @@ NOW = 1_795_813_200_000  # A Friday, 21:00 UTC.
 
 
 def price_at(symbol, ts):
-    """A deterministic, smoothly wandering price per symbol."""
+    """
+    A deterministic price per symbol: a slow daily drift plus minute-to-minute noise, so (like real
+    prices) the next 15 minutes are mostly unpredictable.
+    """
     base = 20 + (sum(map(ord, symbol)) % 400)
-    return round(base * (1 + 0.05 * math.sin(ts / 3_600_000 + len(symbol))), 4)
+    drift = 0.03 * math.sin(ts / 86_400_000 + len(symbol))
+    noise = ((hash_int(f"{symbol}:{ts // 60_000}") % 2001) / 1000 - 1) * 0.004
+    return round(base * (1 + drift + noise), 4)
+
+
+def hash_int(text):
+    """A stable hash (Python's hash() is salted per process)."""
+    value = 2166136261
+    for ch in text.encode():
+        value = ((value ^ ch) * 16777619) & 0xFFFFFFFF
+    return value
 
 
 class FakeAlpaca:
@@ -187,10 +200,18 @@ class FeedTest(unittest.TestCase):
         for league in ai.LEAGUES:
             self.assertTrue(any(t.startswith(f"ai-{league.lower()}") for t in carried), league)
 
-    def test_strong_leagues_have_more_skilled_ai(self):
-        traders = ai.create_traders()
-        mean = lambda league: sum(t["skill"] for t in traders if t["league"] == league) / ai.AI_PER_LEAGUE
-        self.assertLess(mean("BRONZE"), mean("LEGEND"))
+    def test_ai_get_stronger_league_by_league(self):
+        """Bronze AI lose money, Legend AI make the most: average return rises with the league."""
+        feed.run(FakeAlpaca(), self.out, None, NOW)
+        state = self.read("state/ai.json")
+        prices = {s: q[0] for s, q in self.read("quotes.json")["q"].items()}
+        def mean_return(league):
+            traders = [t for t in state["traders"] if t["league"] == league]
+            return sum(ai.equity(t, prices) / ai.STARTING_BALANCE - 1 for t in traders) / len(traders)
+        returns = [mean_return(league) for league in ai.LEAGUES]
+        print("mean return by league:", [f"{r:+.1%}" for r in returns])
+        self.assertLess(returns[0], 0, "Bronze AI lose money")
+        self.assertEqual(returns, sorted(returns), "each league's AI do better than the one below")
 
 
 if __name__ == "__main__":
