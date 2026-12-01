@@ -434,7 +434,8 @@ private fun WeeklyRow(entry: LeaderboardEntry, zone: LeagueZone, selected: Boole
             .clip(MaterialTheme.shapes.large)
             .background(background)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            // More room on the end: the score sits against the highlight's rounded edge.
+            .padding(start = 8.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -565,7 +566,8 @@ private fun LeaderRow(entry: LeaderboardEntry, selected: Boolean, onClick: () ->
             .clip(MaterialTheme.shapes.large)
             .background(background)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            // More room on the end: the score sits against the highlight's rounded edge.
+            .padding(start = 8.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
