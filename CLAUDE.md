@@ -40,6 +40,10 @@ TYPOGRAPHY=1 ./gradlew --no-daemon :composeApp:desktopTest --tests '*TypographyM
 firebase emulators:exec --project demo-paper-league --only auth,database \
   "FIREBASE_EMULATOR_HOST=127.0.0.1 ./gradlew --no-daemon :composeApp:desktopTest --tests '*Emulator*'"
 
+# Release (Google Play): the "Release Android" workflow builds the signed .aab from Actions secrets.
+# One-time key + secrets setup on the owner's Mac: bash tools/play_setup.sh. See docs/PLAY_RELEASE.md.
+./gradlew :androidApp:bundleRelease          # unsigned locally unless UPLOAD_STORE_FILE etc. are set
+
 # Refresh the bundled US stock directory used by search (commits a generated Kotlin file)
 python3 tools/generate_symbol_directory.py
 
@@ -156,6 +160,10 @@ result, and (Android) post a sample Friday notification. Release builds get none
   `AppGraph.get(dir, feedHttp)`.
 - **Feed job changes** need `python3 -m unittest discover tools/feed/tests`. The job runs from
   `main` on a schedule, so a broken job breaks prices for everyone.
+- **Package name is `com.serratocreations.paperleague`** (Play identity, permanent; the Kotlin
+  namespace stays `com.papertrading`). Release builds are R8-shrunk: smoke-test one before shipping.
+- **Lint `InvalidFragmentVersionForActivityResult` is disabled:** the app has no fragments; Play
+  services (via Firebase Analytics) pulls an old `androidx.fragment`. Don't add Fragment to silence it.
 - **iOS hasn't been built or run yet:** no Mac was available. The Swift host, `MainViewController`
   and Ktor Darwin engine are written but unverified.
 

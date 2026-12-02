@@ -17,3 +17,7 @@ captures
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
 __pycache__/
+# Signing keys never go in the repo
+*.jks
+*.keystore
+*.p12

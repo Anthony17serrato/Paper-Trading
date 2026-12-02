@@ -48,6 +48,9 @@ jobs:
           state="https://${owner}.github.io/${name}/state/ai.json"
           if [ "${{ inputs.reset_ai }}" = "true" ]; then state=""; echo "Resetting the AI league"; fi
           python3 tools/feed/feed.py --out site --symbols tools/feed/symbols.txt --state-url "$state"
+      # Static pages served next to the feed (privacy policy for the Play listing).
+      - if: steps.feed.outputs.published == 'true'
+        run: cp -R docs/site/. site/
       - if: steps.feed.outputs.published == 'true'
         uses: actions/upload-pages-artifact@v3
         with:

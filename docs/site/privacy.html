@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper League Privacy</title>
+<style>
+  :root { --bg: #f5fbf6; --fg: #17201b; --muted: #4a5a50; --accent: #006c4c; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #101512; --fg: #dfe5df; --muted: #a9b7ad; --accent: #6fdcac; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, -apple-system, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 2rem; margin: 0 0 4px; } h2 { font-size: 1.2rem; margin-top: 2em; }
+  p, li { color: var(--fg); } .muted { color: var(--muted); } a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+<h1>Paper League privacy policy</h1>
+<p class="muted">Effective December 2, 2026. Developer: Serrato Creations.</p>
+
+<p>Paper League is a paper-trading game: you trade real US stocks with pretend money. No real money,
+brokerage account or payment details are ever involved. This page explains what the app stores and
+shares, and how to delete it.</p>
+
+<h2>What you choose to share publicly</h2>
+<p>To compete in the leagues you create a profile. These parts of it are visible to other players:</p>
+<ul>
+  <li>your display name, handle, avatar and optional trading motto;</li>
+  <li>your league, ratings, scores and returns;</li>
+  <li>your latest five paper trades (stock, buy or sell, quantity, price and time).</li>
+</ul>
+<p>Don't use your real name as your display name or handle if you'd rather stay anonymous.</p>
+
+<h2>What's stored and where</h2>
+<ul>
+  <li><strong>On your device:</strong> your profile, paper portfolio, trade history and settings.</li>
+  <li><strong>Google Firebase</strong> (Authentication and Realtime Database): an anonymous account
+    ID, so your device can publish your public league card, plus the public items above. Firebase
+    doesn't receive your name, email or phone number.</li>
+  <li><strong>Google Analytics for Firebase</strong> (Android only, and only while "Share anonymous
+    usage" is on in Profile → Settings): anonymous usage events such as screens opened and trades
+    placed, an app-instance ID, and device and app details. Events never include your name,
+    handle, amounts or stock symbols. Advertising ID collection and ad personalization are turned
+    off.</li>
+</ul>
+<p>Market prices come from a public data feed the app downloads; that download sends nothing about
+you. Everything travels over encrypted connections (HTTPS).</p>
+
+<h2>What we don't do</h2>
+<ul>
+  <li>No ads and no selling or renting of data.</li>
+  <li>No access to your contacts, location, photos or files.</li>
+  <li>Notifications are used only for your weekly league result, and only if you allow them.</li>
+</ul>
+
+<h2>Deleting your data</h2>
+<p>In the app, open <strong>Profile → Delete profile</strong>. This deletes your profile and
+portfolio from your device, removes your public league cards from the database and frees your
+handle. Uninstalling the app also deletes everything stored on the device.</p>
+<p>If you can no longer open the app (for example, you uninstalled it before deleting your
+profile), email the developer contact address on the app's Google Play listing with your handle,
+and your public cards will be deleted within 30 days. Google Analytics keeps anonymous usage
+events for the project's retention period (2 months by default).</p>
+
+<h2>Children</h2>
+<p>Paper League isn't directed at children under 13 and doesn't knowingly collect their data.</p>
+
+<h2>Changes</h2>
+<p>If this policy changes, the new version is posted here with a new effective date.</p>
+</main>
+</body>
+</html>
