@@ -20,7 +20,11 @@ object FakeFeed {
     private const val MINUTE = 60_000L
     private const val DAY = 24 * 3_600_000L
 
-    fun client(now: Long = System.currentTimeMillis()): HttpClient {
+    /**
+     * [boost] multiplies a symbol's current price at request time (store screenshots move the market
+     * after the demo player buys, so their holdings show gains).
+     */
+    fun client(now: Long = System.currentTimeMillis(), boost: (String) -> Double = { 1.0 }): HttpClient {
         // Published "now", so the latest window's AI trades are revealed over the next few seconds.
         val asOf = now
         val windowStart = now - 15 * MINUTE
@@ -31,8 +35,8 @@ object FakeFeed {
             val phase = symbol.hashCode() % 100 / 10.0
             return base * (1 + 0.04 * sin(t / 7_200_000.0 + phase) + 0.02 * sin(t / 900_000.0 + phase))
         }
-        val quotes = StockCatalog.stocks.joinToString(",", prefix = "{$meta,\"q\":{", postfix = "}}") { s ->
-            "\"${s.symbol}\":[${price(s.symbol, windowEnd)},${price(s.symbol, windowEnd - DAY)},${price(s.symbol, windowEnd - 6 * 3_600_000)}]"
+        fun quotes() = StockCatalog.stocks.joinToString(",", prefix = "{$meta,\"q\":{", postfix = "}}") { s ->
+            "\"${s.symbol}\":[${price(s.symbol, windowEnd) * boost(s.symbol)},${price(s.symbol, windowEnd - DAY)},${price(s.symbol, windowEnd - 6 * 3_600_000)}]"
         }
         fun bars(symbol: String): String {
             val day = (0 until 26).map { windowEnd - (25 - it) * 15 * MINUTE }.joinToString(",") { "[$it,${price(symbol, it)}]" }
@@ -40,8 +44,10 @@ object FakeFeed {
             return """{"asOf":$windowEnd,"day":[$day],"month":[$month]}"""
         }
         val names = listOf("Ava Chen", "Marcus Webb", "Priya Nair", "Leo Martins", "Sofia Rossi", "Kenji Sato", "Amara Okafor",
-            "Noah Fischer", "Isla Novak", "Diego Alvarez", "Hana Kim", "Omar Haddad", "Freya Lund", "Mateo Silva", "Zara Patel")
-        val emojis = listOf("🦊", "🐺", "🦋", "🦁", "🐬", "🐉", "🦒", "🐻", "🐧", "🐯", "🦉", "🦅", "🦌", "🐆", "🦄")
+            "Noah Fischer", "Isla Novak", "Diego Alvarez", "Hana Kim", "Omar Haddad", "Freya Lund", "Mateo Silva", "Zara Patel",
+            "Elias Berg", "Chloe Dubois", "Yusuf Demir", "Maya Johnson", "Tomas Horvat", "Nia Mensah", "Arjun Rao", "Lena Vogel",
+            "Kai Nakamura", "Rosa Ortega", "Felix Grant", "Ines Costa", "Samir Aziz", "Mila Petrov", "Jonah Price")
+        val emojis = listOf("🦊", "🐺", "🦋", "🦁", "🐬", "🐉", "🦒", "🐻", "🐧", "🐯", "🦉", "🦅", "🦌", "🐆", "🦄", "🐙", "🐝", "🐢", "🦜", "🦈", "🐼", "🦓", "🐨", "🚀", "🌵", "🐳", "🌻", "⚡", "🍀")
         fun league(tier: Tier): String {
             val traders = (0 until 29).joinToString(",") { i ->
                 val rnd = Random(tier.ordinal * 100 + i)
@@ -77,7 +83,7 @@ object FakeFeed {
         return HttpClient(MockEngine { request ->
             val path = request.url.encodedPath
             val body = when {
-                path.endsWith("/quotes.json") -> quotes
+                path.endsWith("/quotes.json") -> quotes()
                 path.contains("/bars/") -> {
                     val file = path.substringAfterLast('/').removeSuffix(".json")
                     val symbol = StockCatalog.stocks.firstOrNull { FeedClient.fileName(it.symbol) == file }?.symbol
