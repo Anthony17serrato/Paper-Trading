@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
  * The app needs a connection: prices, charts and AI come only from the shared feed
  * ([AppConfig.FEED_BASE_URL]), and [connectivity] tells the UI when it can't be reached.
  */
-class AppGraph private constructor(storageDirectory: String, feedHttp: HttpClient, network: NetworkMonitor?) {
+class AppGraph private constructor(storageDirectory: String, feedHttp: HttpClient, network: NetworkMonitor?, onlineLeague: Boolean) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Whether the app can reach the internet (the platform's network, followed while in the foreground). */
@@ -60,7 +60,8 @@ class AppGraph private constructor(storageDirectory: String, feedHttp: HttpClien
 
     /** Shared cross-device league on Firebase; disabled when this build has no Firebase config. */
     val online = OnlineLeague(
-        config = FirebaseConfig(
+        // Off for tests and screenshot harnesses: they must never read or write the real league.
+        config = if (!onlineLeague) null else FirebaseConfig(
             apiKey = AppConfig.FIREBASE_API_KEY,
             databaseUrl = AppConfig.FIREBASE_DATABASE_URL,
             emulatorHost = AppConfig.FIREBASE_EMULATOR_HOST.ifBlank { null },
@@ -120,10 +121,17 @@ class AppGraph private constructor(storageDirectory: String, feedHttp: HttpClien
 
         /**
          * Returns the singleton graph, creating it on first use with the platform's storage directory.
-         * Platforms pass their [network] monitor (Wi-Fi, mobile data…); tests pass [feedHttp] to serve a fake feed.
+         * Platforms pass their [network] monitor (Wi-Fi, mobile data…); tests pass [feedHttp] to serve a
+         * fake feed, which also keeps the online league off ([onlineLeague]), so fake players are
+         * never published to, and real players never shown in, test runs and screenshots.
          */
-        fun get(storageDirectory: String, feedHttp: HttpClient? = null, network: NetworkMonitor? = null): AppGraph =
-            instance ?: AppGraph(storageDirectory, feedHttp ?: defaultFeedHttp(), network).also {
+        fun get(
+            storageDirectory: String,
+            feedHttp: HttpClient? = null,
+            network: NetworkMonitor? = null,
+            onlineLeague: Boolean = feedHttp == null,
+        ): AppGraph =
+            instance ?: AppGraph(storageDirectory, feedHttp ?: defaultFeedHttp(), network, onlineLeague).also {
                 instance = it
                 it.start()
             }

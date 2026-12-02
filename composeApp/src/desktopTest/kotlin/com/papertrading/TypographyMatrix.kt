@@ -94,6 +94,8 @@ class TypographyMatrix {
         out.mkdirs()
         val state = File(out, "state").apply { deleteRecursively(); mkdirs() }
         val graph = AppGraph.get(state.absolutePath, FakeFeed.client())
+        // Never the real league: no fake players published, no real players in the pictures.
+        check(graph.online.status.value == com.papertrading.data.remote.OnlineStatus.Disabled) { "Online league must be off in harnesses" }
         Thread.sleep(500)
         graph.trading.createProfile("Alexandria Montgomery-Smith", "alexandria", Avatar("🦊", 0, 150f), "Momentum with discipline", RiskAppetite.BALANCED)
         Thread.sleep(300)

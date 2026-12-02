@@ -89,6 +89,8 @@ class StoreScreenshots {
         val state = File(out, "state").apply { deleteRecursively(); mkdirs() }
         val feed = FakeFeed.client(boost = { symbol -> held[symbol]?.let { 1 + (lift - 1) * it } ?: 1.0 })
         val graph = AppGraph.get(state.absolutePath, feed)
+        // Never the real league: no fake players published, no real players in the pictures.
+        check(graph.online.status.value == com.papertrading.data.remote.OnlineStatus.Disabled) { "Online league must be off in harnesses" }
         Thread.sleep(800)
         graph.trading.createProfile("Jordan Lee", "jordanlee", Avatar("🦊", 0, 150f), "Patient, then decisive", RiskAppetite.BALANCED)
         Thread.sleep(500)

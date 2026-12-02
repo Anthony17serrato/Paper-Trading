@@ -27,6 +27,20 @@ and the order to do it in.
 
 ## Steps
 
+### 0. Remove test players from the live league (terminal)
+
+Before harnesses were isolated, screenshot and typography test runs published fake players to the
+real Firebase league: Jordan Lee (`@jordanlee`), "Anthony S" (`@anthonys2` and `@anthonys3`), and
+the handle `@alexandria`. Real players see them in Bronze. Remove them with the owner's Firebase
+login:
+
+```bash
+bash tools/remove_test_players.sh
+```
+
+`@anthonys` ("Anthony s", lower-case s) is probably the owner's own earlier install. Ask the owner
+before removing it (it isn't in the script). `@anthonyserrato` is the owner's real card: leave it.
+
 ### 1. Key, secrets, Firebase, first build (terminal)
 
 ```bash
@@ -66,13 +80,15 @@ The owner wants them to look **professional**:
 - **Icon:** the launcher artwork in `androidApp/src/main/res/drawable/ic_launcher_foreground.xml`
   (108-unit viewport; show the centre 72 units) on `#006C4C`. Full-bleed square: Play applies the
   rounded mask.
-- **Raw app screens:** come from `composeApp/src/desktopTest/kotlin/com/papertrading/StoreScreenshots.kt`.
+- **Raw app screens:** the harness keeps the online league off and checks that it is (no real
+  players appear and nothing is published). If a screen ever shows a real player's name, stop:
+  don't use it. Screens come from `composeApp/src/desktopTest/kotlin/com/papertrading/StoreScreenshots.kt`.
   It plays a demo player, "Jordan Lee", never a real user, with rising holdings. Run it with
   `STORE=1 ./gradlew --no-daemon :composeApp:desktopTest --tests '*StoreScreenshots*'` (needs JDK 17+
   and the Android SDK as in `CLAUDE.md`; it renders headlessly). Output lands in
   `composeApp/build/store/raw`: `1-home`, `2-league`, `3-stock`, `4-live`, `5-promoted`,
-  `6-profile`, each 1081×2341. The harness was written but hasn't been run successfully yet, so
-  check its output and fix tap coordinates if a screen didn't navigate.
+  `6-profile`, each 1081×2341. Verified in the cloud session: every screen renders, with the demo
+  player at #1 in Bronze, +4.3% this week.
 - **Framing:** put each screen in a phone frame (rounded corners, dark bezel, soft shadow) on an
   emerald gradient, with a short headline at the top. The phone can bleed off the bottom
   edge. Suggested headlines:
