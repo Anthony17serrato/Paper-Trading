@@ -53,7 +53,7 @@ create a new internal-testing release with the new `.aab`.
 ## Store listing
 
 **Short description (80 max):**
-Trade real US stocks with paper money. Climb weekly leagues against real players.
+Trade real US stocks with paper money. Climb weekly leagues against real players
 
 **Full description:**
 Paper League is a stock trading game with real market prices and pretend money.
