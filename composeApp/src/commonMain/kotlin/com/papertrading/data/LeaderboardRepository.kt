@@ -258,7 +258,7 @@ class LeaderboardRepository(
                 myGroup.value?.let { emit(it) }
             } else {
                 val players = online.fetchLeague(currentWeek, league.name)
-                val rivals = ai.rivals.value[league] ?: ai.leagueAt(league, clock())
+                val rivals = ai.rivals.value[league] ?: ai.leagueAt(league, clock()).orEmpty()
                 emit(buildGroup(null, rivals, market.quotes.value, players, currentWeek, league))
             }
             delay(BROWSE_REFRESH_MILLIS)
@@ -281,15 +281,20 @@ class LeaderboardRepository(
             return
         }
 
+        // Settle only on real data: prices loaded (else holdings are valued at cost and the week's
+        // return reads 0%), and the AI league and online league actually read (else the player is
+        // ranked against nobody, "#1 of 1"). Otherwise wait for the next check.
+        if (market.status.value !is MarketStatus.Delayed || market.quotes.value.isEmpty()) return
+
         val results = mutableListOf<LeagueResult>()
         var league = account.league
         var settleWeek = account.leagueWeek
         // The week the player was active in: final standings at the close.
         val weekEnd = LeagueCalendar.end(settleWeek)
         // The AI as they stood at the close: every published trade up to then.
-        val rivals = ai.leagueAt(league, cutoff = weekEnd)
+        val rivals = (ai.leagueAt(league, cutoff = weekEnd) ?: return)
             .filter { it.account.profile.id !in trading.retiredAiIds.value }
-        val humans = online.fetchLeague(settleWeek, league.name)
+        val humans = online.fetchLeagueOrNull(settleWeek, league.name) ?: return
         val final = buildGroup(account, rivals, market.quotes.value, humans, settleWeek, league, now = weekEnd)
         final.me?.let { me ->
             val outcome = LeagueRules.outcome(me.rank, final.size, league, me.weekly.eligible)

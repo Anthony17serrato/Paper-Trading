@@ -172,11 +172,20 @@ class FeedTest {
     }
 
     @Test
+    fun anUnreadableAiLeagueIsUnknownNotEmpty() = runTest {
+        // Settling against "no AI" ranked a player #1 of 1; settlement must wait instead.
+        val offline = AiLeague(FeedClient("https://feed.test", client(online = false), Connectivity(), clock = { asOf }), clock = { asOf })
+        assertEquals(null, offline.leagueAt(Tier.GOLD, cutoff = asOf))
+        val online = AiLeague(FeedClient("https://feed.test", client(), Connectivity(), clock = { asOf }), clock = { asOf })
+        assertEquals(1, online.leagueAt(Tier.GOLD, cutoff = asOf)?.size)
+    }
+
+    @Test
     fun weekSettlementSeesEveryTradeUpToTheClose() = runTest {
         val league = AiLeague(FeedClient("https://feed.test", client(), Connectivity(), clock = { asOf }), clock = { asOf })
-        val atClose = league.leagueAt(Tier.GOLD, cutoff = newTs).single()
+        val atClose = league.leagueAt(Tier.GOLD, cutoff = newTs)!!.single()
         assertEquals(2, atClose.account.trades.size) // Counted even though not yet revealed in the app.
-        val before = league.leagueAt(Tier.GOLD, cutoff = newTs - 1).single()
+        val before = league.leagueAt(Tier.GOLD, cutoff = newTs - 1)!!.single()
         assertEquals(1, before.account.trades.size)
     }
 

@@ -239,9 +239,15 @@ class OnlineLeague(
     }
 
     /** One-off read of another league's players for a week (browsing). Empty when offline. */
-    suspend fun fetchLeague(week: Long, league: String): Map<String, RemotePlayer> {
+    suspend fun fetchLeague(week: Long, league: String): Map<String, RemotePlayer> = fetchLeagueOrNull(week, league).orEmpty()
+
+    /**
+     * Like [fetchLeague], but null when the league couldn't be read, so week settlement can wait
+     * instead of ranking the player against nobody. Empty (not null) when this build has no online league.
+     */
+    suspend fun fetchLeagueOrNull(week: Long, league: String): Map<String, RemotePlayer>? {
         val database = db ?: return emptyMap()
-        return runCatching { parse(database.get("leagues/$week/$league")).filterKeys { it != auth?.uid } }.getOrDefault(emptyMap())
+        return runCatching { parse(database.get("leagues/$week/$league")).filterKeys { it != auth?.uid } }.getOrNull()
     }
 
     /** This device's player id, signing up anonymously on first use. */
